@@ -28,6 +28,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `EditorActivity.kt`, `EditorView.kt`, `Tool.kt` | The photo editor. Each tab is a `Tool` in its own file: `CropTool.kt`, `FilterTool.kt`, `LightTool.kt`, `DrawTool.kt`, `TextTool.kt`, `MosaicTool.kt`, `FrameTool.kt`. |
 | `Tones.kt`, `ColorMath.kt`, `Filters.kt`, `Fix.kt`, `Marks.kt`, `Mosaics.kt`, `Frames.kt`, `CropMath.kt` | What the tools do to the picture. |
 | `Edits.kt` | Saves edited copies, remembers their recipes, copies colors to other photos and goes back to the original. |
+| `Acts.kt` | The list of everything that can be done with photos. The bars and More sheets are made from it. |
 | `Actions.kt` | Everything that changes files: move, copy, rename, rotate, trash. |
 
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.

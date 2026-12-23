@@ -47,6 +47,10 @@ object Prefs {
     var look: String?
         get() = p.getString("look", null)
         set(v) = p.edit().putString("look", v).apply()
+    /** Keys of the actions on the bar under a photo. */
+    var bar: List<String>
+        get() = p.getString("bar", null)?.split(' ') ?: listOf("share", "favorite", "edit", "delete")
+        set(v) = p.edit().putString("bar", v.joinToString(" ")).apply()
     var columns: Int
         get() = p.getInt("columns", 3).let { n -> MediaGrid.STEPS.minBy { kotlin.math.abs(it - n) } }
         set(v) = p.edit().putInt("columns", v).apply()
