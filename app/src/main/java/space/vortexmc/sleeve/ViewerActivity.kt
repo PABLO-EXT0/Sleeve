@@ -269,6 +269,7 @@ class ViewerActivity : Screen() {
         for (i in 0 until tools.childCount) (tools.getChildAt(i).layoutParams as LinearLayout.LayoutParams).let {
             it.width = if (wide) -1 else 0; it.height = if (wide) 0 else dp(58); it.weight = 1f
         }
+        fitLabels(tools, if (wide) column - dp(24) else (w - l - r - dp(36)) / maxOf(1, tools.childCount))
         left = l + dp(14).toFloat(); right = w - r - dp(14f) - column
         if (wide) {
             tools.at(Gravity.RIGHT or Gravity.CENTER_VERTICAL, column - dp(12), minOf(dp(58) * tools.childCount + dp(12), h - t - b - dp(16)), 0, t, r + dp(12), b)
@@ -406,14 +407,14 @@ class ViewerActivity : Screen() {
         if (ground == 1f) showBars()
     }
 
-    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id } }
+    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id; fillTools(it) } }
 
     private var toolsFor: Any? = null
 
     /** The chosen buttons that fit this photo. */
     private fun fillTools(m: Media) {
         if (source == null || source == "trash") return
-        val bar = Acts.bar(m)
+        val bar = Acts.bar(m, buttonRoom)
         val key = bar.map { it.key } to m.favorite
         if (key == toolsFor) return
         toolsFor = key
@@ -421,7 +422,7 @@ class ViewerActivity : Screen() {
         fun add(icon: Int, label: String, spoken: String = label, tap: (Media) -> Unit) =
             tools.addView(tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22); contentDescription = spoken })
         for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }
-        else add(a.icon, a.label) { a.run(this, listOf(it)) {} }
+        else add(a.icon, a.short, a.label) { a.run(this, listOf(it)) {} }
         add(R.drawable.ic_menu, "More") { x -> Acts.more(this, x.name, listOf(x), bar.map { it.key }) }
     }
 

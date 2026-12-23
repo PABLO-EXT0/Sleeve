@@ -29,6 +29,10 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Tones.kt`, `ColorMath.kt`, `Filters.kt`, `Fix.kt`, `Marks.kt`, `Mosaics.kt`, `Frames.kt`, `CropMath.kt` | What the tools do to the picture. |
 | `Edits.kt` | Saves edited copies, remembers their recipes, copies colors to other photos and goes back to the original. |
 | `Acts.kt` | The list of everything that can be done with photos. The bars and More sheets are made from it. |
+| `Deck.kt`, `CardsActivity.kt` | The colors of the cards, with text that always stands out on them, and the screen to change them. |
+| `CoverActivity.kt` | Picks the photo on the front of an album. |
+| `ButtonsActivity.kt` | Chooses the buttons under a photo. |
+| `PreviewScreen.kt` | What those screens share: a preview that stays in sight, and things to drag into another order. |
 | `Actions.kt` | Everything that changes files: move, copy, rename, rotate, trash. |
 
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.
