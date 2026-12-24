@@ -62,6 +62,9 @@ class Colors(black: Boolean = false) {
     val ink = 0xFF1A1206.toInt()
     val onInk = 0xFFFFE7A6.toInt()
     val softInk = 0xFF6B5B45.toInt()
+    /** For throwing away and keeping, with cream on them. */
+    val bin = 0xFFD63C26.toInt()
+    val keep = 0xFF1F8A52.toInt()
 }
 
 object Fonts {
@@ -97,6 +100,11 @@ abstract class Screen : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
         if (!onBlack) window.decorView.setBackgroundColor(colors.back)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing) Actions.unsaid?.let { Actions.unsaid = null; it(this) }
     }
 }
 

@@ -49,6 +49,7 @@ fun Screen.showDetails(m: Media, uri: Uri) = Previews.slow.execute {
         line("Camera", camera)
         line("Settings", settings)
         line("Folder", m.path.trimEnd('/'))
+        Later.due(m)?.let { line("Delete later", "On " + DateUtils.formatDateTime(this, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)) }
         spot?.let { (a, b) ->
             val at = String.format(Locale.US, "%.5f, %.5f", a, b)
             s.item("Show on a map", R.drawable.ic_pin, at) { actions.open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$a,$b?q=$a,$b"))) }

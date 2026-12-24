@@ -1,0 +1,4 @@
+<resources>
+    <item name="swipe_delete" type="id" />
+    <item name="swipe_keep" type="id" />
+</resources>

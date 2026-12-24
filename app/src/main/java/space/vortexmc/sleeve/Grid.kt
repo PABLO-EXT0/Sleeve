@@ -108,7 +108,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         this.sections = sections
         val next = Rows.of(items, sections(columns), copyKey = Library::copyKey, dates = dates)
         note.visibility = if (items.isEmpty() && Library.loaded) VISIBLE else GONE
-        if (next.sameAs(rows)) return
+        if (next.sameAs(rows)) return invalidate()
         val old = rows
         val hold = if (scroll > 0) anchor() else null
         remember()
@@ -303,7 +303,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         node.isSelected = m.id in picked
         node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK); node.isLongClickable = true
         val date = DateUtils.formatDateTime(context, m.taken, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR)
-        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + if (m.favorite) ", favorite" else ""
+        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + (if (m.favorite) ", favorite" else "") + if (Later.due(m) != null) ", will be deleted later" else ""
     }
 
     private val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"))
@@ -400,6 +400,15 @@ class MediaGrid(s: Screen) : Stack(s) {
             c.save(); c.translate(6 * d, w - 23 * d); c.scale(d * 0.7f, d * 0.7f)
             c.drawPath(heart, heartEdge); c.drawPath(heart, heartFill); c.restore()
         }
+        if (!tiny) Later.left(m)?.let { left ->
+            small.color = -1; small.textSize = 12 * d
+            val t = small.measureText(left)
+            c.drawRoundRect(6 * d, 6 * d, t + 33 * d, 26 * d, 10 * d, 10 * d, shade)
+            line.color = -1; line.strokeWidth = 1.6f * d
+            c.drawCircle(17 * d, 16 * d, 5.4f * d, line)
+            c.drawLine(17 * d, 16 * d, 17 * d, 12.8f * d, line); c.drawLine(17 * d, 16 * d, 19.2f * d, 17 * d, line)
+            c.drawText(left, 26 * d, 20.3f * d, small)
+        }
         c.restore()
         if (picking || on > 0) {
             val dot = (if (tiny) 8 else 12) * d
@@ -423,7 +432,7 @@ class MediaGrid(s: Screen) : Stack(s) {
 
     companion object {
         val STEPS = intArrayOf(2, 3, 4, 6)
-        private val dates by lazy {
+        val dates by lazy {
             fun best(p: String) = DateFormat.getBestDateTimePattern(Locale.getDefault(), p)
             Dates(best("MMMMd"), best("MMMMdyyyy"), best("LLLL"), best("LLLLyyyy"))
         }
