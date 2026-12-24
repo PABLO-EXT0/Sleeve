@@ -29,6 +29,7 @@ class App : Application() {
         Library.init(this)
         Edits.init(this)
         Sharing.tidy(this)
+        Later.init(this)
         Thumbs.warm(this)
     }
 }
