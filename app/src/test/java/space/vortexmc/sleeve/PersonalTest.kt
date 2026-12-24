@@ -127,10 +127,10 @@ class PersonalTest {
         val photo = items.first { !it.video }; val video = items.first { it.video }
         fun bar(m: Media, most: Int = 5) = Acts.bar(m, most).map { it.key }
         assertEquals(listOf("share", "favorite", "edit", "delete"), bar(photo))
-        assertEquals(listOf("share", "favorite", "move", "delete"), bar(video))
+        assertEquals("A video can be edited too", listOf("share", "favorite", "edit", "delete"), bar(video))
         Prefs.bar = listOf("edit", "gone", "share", "share", "wallpaper", "move", "delete", "rename")
         assertEquals(listOf("edit", "share", "wallpaper", "move", "delete"), bar(photo))
-        assertEquals("Nothing twice", listOf("details", "share", "copy", "move", "delete"), bar(video))
+        assertEquals("Nothing twice", listOf("edit", "share", "details", "move", "delete"), bar(video))
         assertEquals(4, bar(photo, 4).size)
         save("bar", "what is this"); assertEquals(Prefs.BAR, bar(photo))
         Prefs.bar = emptyList(); assertEquals(emptyList<String>(), bar(photo)); assertEquals(emptyList<String>(), bar(video))

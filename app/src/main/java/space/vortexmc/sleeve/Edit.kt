@@ -37,7 +37,7 @@ data class Edit(
 data class Shape(
     val turns: Int = 0, val mirrored: Boolean = false, val tilt: Float = 0f,
     val left: Float = 0f, val top: Float = 0f, val right: Float = 1f, val bottom: Float = 1f, val ratio: Float = 0f,
-) {
+) : java.io.Serializable {
     /** The size of the turned picture, before the crop. */
     fun turnedWidth(w: Int, h: Int) = if (turns % 2 == 0) w else h
     fun turnedHeight(w: Int, h: Int) = if (turns % 2 == 0) h else w

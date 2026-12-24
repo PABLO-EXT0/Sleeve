@@ -9,9 +9,9 @@ As of 24 December 2026, version 0.3.0. Keep this file up to date in the same pul
 | 1 | Deck design, Focus, instant opening, photo editor | Done, in #1 |
 | 2 | Everyday tools and personal touches | Done, in #2 to #6 |
 | 2b | Help with a forgotten PIN | Done, in #7 |
-| 3 | Collage, joining screenshots, video tools | Started. The owner agreed to the clickable design. Collage is done, in #8, and joining in #9 |
+| 3 | Collage, joining screenshots, video tools | Done. The owner agreed to the clickable design. Collage is in #8, joining in #9 and the video tools in #10 |
 
-The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7, #8 and #9 build on it in that order, and #9 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
+The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 to #10 build on it in that order, and #10 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
 
 The owner tries each phase on a real phone before the next one starts.
 
@@ -44,22 +44,18 @@ The owner tries each phase on a real phone before the next one starts.
 - **Locked album** with a PIN, a password, or a fingerprint or face on top.
 - **Forgotten PIN**: the owner of the app can help to open the album once, with a code that fits only that phone. The app says so when the album is set up, under "Forgot your PIN?" and in the album's options. Only the public key is in the app. The owner answers with `tools/unlock.html`.
 
-## Phase 3: next
-
-One pull request per step. A good order, with the hardest last:
+## Phase 3: done
 
 1. **Collage** (done): 2 to 9 photos in layouts with lines that can be dragged. Each photo can be moved, zoomed, turned, mirrored, swapped and replaced. Five shapes, and a plain border with any color and round corners. No decorations.
 2. **Join screenshots** (done): 2 to 20 of them become one long picture. The app finds the matching parts by itself, leaves out the bars in between, and marks a join in red when it isn't sure. Every join can be dragged and clicks into place. The order can be changed.
-3. **Video tools**, like a small CapCut with only the everyday things. Every edit saves a copy:
+3. **Video tools** (done), like a small CapCut with only the everyday things. Every edit saves a copy:
    - **Trim** with handles at both ends.
    - **Split and delete** a part in the middle.
-   - **Crop** with the same shapes as photos.
+   - **Crop** with the same shapes as photos, or free.
    - **Music** from the user's own files, with volume, a start point, and mute for the original sound.
    - **Text** over the video, with a place and a time.
    - **Save a frame** as a photo.
-   - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button opens the video in the owner's VidSize app, or https://vortexmc.space/vidsize/ if it isn't installed. Check first whether VidSize accepts a video from another app. If it doesn't, tell the owner and don't change VidSize.
-
-   Test video on several kinds of files (different codecs, rotated, HDR, no sound, variable frame rate).
+   - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button opens the video in the owner's VidSize app, or https://vortexmc.space/vidsize/ if it isn't installed. VidSize doesn't accept a video from another app yet, so Sleeve opens it and says which video to choose. Once VidSize takes `ACTION_SEND` with a video, Sleeve hands it over by itself.
 
 ## Later
 

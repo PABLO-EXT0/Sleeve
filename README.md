@@ -35,6 +35,8 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Making.kt` | What the screens that make something new share: the frame around them, saving a new file, and picking a photo. |
 | `Collage.kt`, `CollageActivity.kt` | Collages: the layouts and how a photo lies in its place, and the screen where everything is dragged. The preview and the saved picture are drawn by the same code. |
 | `Join.kt`, `JoinActivity.kt` | Screenshots joined into one long picture: finding out where the next one goes on, and the screen to check and move the joins. |
+| `Video.kt`, `VideoActivity.kt`, `VideoViews.kt` | Video tools: what is to be done with a video, the screen with its player, and the strip, the crop and the words that are dragged there. |
+| `VideoSave.kt` | Makes the new video with Media3 Transformer. The picture is only made again if it has to be. |
 | `Later.kt` | Photos that go to the trash after some days: by a job when Media management is on, otherwise by asking when the app is opened. |
 | `Sharing.kt`, `ShareViews.kt`, `Shrink.kt` | Share, and Share smaller: makes the copies that are sent, and shows how big they are. |
 | `Place.kt` | Wipes the place a photo or video was taken, without compressing it again. |

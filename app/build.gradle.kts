@@ -48,6 +48,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-transformer:1.11.2")
+    implementation("androidx.media3:media3-effect:1.11.2")
     implementation("com.davemorrissey.labs:subsampling-scale-image-view-androidx:3.10.0")
     // ViewPager2 brings in a very old Fragment version. This only raises it.
     constraints { implementation("androidx.fragment:fragment:1.9.2") }
