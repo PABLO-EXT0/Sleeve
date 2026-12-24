@@ -77,3 +77,9 @@ The public key is `Owner.KEY`. If it is empty, the app offers no help and says t
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.
 
 Fonts: Instrument Sans and League Gothic, both under the SIL Open Font License.
+
+## License
+
+GPL-3.0-only, see [LICENSE](LICENSE).
+
+Font licenses are in [docs/licenses](docs/licenses).
