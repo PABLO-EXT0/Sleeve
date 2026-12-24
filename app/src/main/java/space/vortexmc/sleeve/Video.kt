@@ -81,7 +81,7 @@ data class Film(
 /** What there is to know about a video file. [width] and [height] are as it is seen, upright. */
 class Source(
     val width: Int, val height: Int, val length: Long, val size: Long, val mime: String, val bitrate: Long, val fps: Float,
-    val sound: Boolean, val soundRate: Long, val hdr: Boolean,
+    val sound: Boolean, val soundRate: Long, val hdr: Boolean, val channels: Int = 2,
 ) {
     /** Bits for each dot of each frame. Below a certain amount, less can be seen. */
     private val dense get() = bitrate / (width.toDouble() * height * fps.coerceIn(10f, 60f))
@@ -135,6 +135,7 @@ class Source(
                     if (side) h else w, if (side) w else h, length, size, picture.getString(MediaFormat.KEY_MIME)!!,
                     max(100_000, picture.number(MediaFormat.KEY_BIT_RATE)?.takeIf { it > 0 } ?: (size * 8000 / length - soundRate)), fps,
                     voice != null, soundRate, color == MediaFormat.COLOR_TRANSFER_ST2084 || color == MediaFormat.COLOR_TRANSFER_HLG,
+                    voice?.number(MediaFormat.KEY_CHANNEL_COUNT)?.toInt() ?: 2,
                 )
             } catch (e: Exception) { Log.w("Sleeve", "Can't read this video", e); return null } finally { meta.release(); tracks.release() }
         }
