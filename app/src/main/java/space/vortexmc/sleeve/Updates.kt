@@ -24,8 +24,8 @@ import javax.net.ssl.HttpsURLConnection
 /** A version that the feed offers. */
 data class Update(val version: String, val code: Long, val url: String, val sha256: String)
 
-/** What Android says about an APK file or the installed app. [history] runs from the oldest signing key to the current one. */
-data class Apk(val name: String, val version: String?, val code: Long, val signers: Set<String>, val history: List<String> = emptyList())
+/** What Android says about an APK file or the installed app. [signers] are the keys it is signed with now. */
+data class Apk(val name: String, val version: String?, val code: Long, val signers: Set<String>)
 
 /**
  * Updating Sleeve from its own releases. This is the only thing the app uses the internet for:
@@ -168,9 +168,8 @@ object Updates {
         else -> null
     }
 
-    /** The same keys, or a new key that the installed one has handed over to. */
-    private fun sameMaker(apk: Apk, now: Apk) = now.signers.isNotEmpty() &&
-        (apk.signers == now.signers || now.signers.size == 1 && apk.signers.size == 1 && now.signers.first() in apk.history)
+    /** Only the keys of the installed app. */
+    private fun sameMaker(apk: Apk, now: Apk) = now.signers.isNotEmpty() && apk.signers == now.signers
 
     fun installed(c: Context): Apk = c.packageManager.getPackageInfo(c.packageName, SIGNERS).read()
 
@@ -191,7 +190,7 @@ object Updates {
             history.isNotEmpty() -> listOf(history.last())
             else -> signatures.orEmpty().map(::print)
         }
-        return Apk(packageName, versionName, longVersionCode, signers.toSet(), history)
+        return Apk(packageName, versionName, longVersionCode, signers.toSet())
     }
 
     // Installing

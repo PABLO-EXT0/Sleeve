@@ -95,10 +95,9 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - Delete later with Media management on, over several days.
 - Thousands of photos on a phone with little memory.
 - A first release through GitHub, and then an update from it on a real phone.
-- Updating over the old test build with a signing lineage.
 
 ## Open questions for the owner
 
 - Which phone is it? That decides what to test first.
 - Is Sleeve the final name? The package is `space.vortexmc.sleeve`, which can't change after the first public release.
-- Can the old throwaway key of the installed test build still be found? With it, the first release can update that install ([RELEASE.md](RELEASE.md)).
+- Releases are signed with a new key only, so the installed test build has to be removed once, after its locked album is emptied ([RELEASE.md](RELEASE.md)).

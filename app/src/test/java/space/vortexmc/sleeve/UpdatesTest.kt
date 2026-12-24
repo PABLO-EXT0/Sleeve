@@ -114,8 +114,8 @@ class UpdatesTest {
 
     @Test fun onlyTheRightFileMayBeInstalled() {
         val u = Update("0.6.0", 6, url, sum)
-        val now = Apk("space.vortexmc.sleeve", "0.5.0", 5, setOf("old"), listOf("old"))
-        val good = Apk(now.name, "0.6.0", 6, setOf("old"), listOf("old"))
+        val now = Apk("space.vortexmc.sleeve", "0.5.0", 5, setOf("old"))
+        val good = Apk(now.name, "0.6.0", 6, setOf("old"))
         fun why(a: Apk?, on: Apk = now) = Updates.refusal(u, a, on)
         assertNull(why(good))
         assertNotNull(why(null))
@@ -123,14 +123,11 @@ class UpdatesTest {
         assertNotNull(why(good.copy(version = "0.7.0")))
         assertNotNull(why(good.copy(code = 7)))
         assertNotNull(why(good, now.copy(code = 6)))
-        assertNotNull(why(good.copy(signers = setOf("thief"), history = listOf("thief"))))
-        assertNotNull(why(good.copy(signers = emptySet(), history = emptyList()), now.copy(signers = emptySet())))
-        // A new key that the old one handed over to.
-        val moved = good.copy(signers = setOf("new"), history = listOf("old", "new"))
-        assertNull(why(moved))
-        assertNull(why(moved, now.copy(signers = setOf("new"), history = listOf("old", "new"))))
-        // The old key alone can't take over again.
-        assertNotNull(why(good, now.copy(signers = setOf("new"), history = listOf("old", "new"))))
+        assertNotNull(why(good.copy(signers = setOf("thief"))))
+        assertNotNull(why(good.copy(signers = emptySet()), now.copy(signers = emptySet())))
+        // Only the installed app's own keys: not one more, and not another in their place.
+        assertNotNull(why(good.copy(signers = setOf("old", "new"))))
+        assertNotNull(why(good.copy(signers = setOf("new"))))
     }
 
     private fun fetch(u: Update = Updates.parse(feed()), job: Updates.Job = Updates.Job()): String? {
