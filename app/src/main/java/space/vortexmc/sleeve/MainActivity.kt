@@ -191,6 +191,10 @@ abstract class GridScreen : Screen() {
         } else if (source == "trash") {
             add(R.drawable.ic_restore, "Restore") { actions.restore(it, stop) }
             add(R.drawable.ic_trash, "Delete for good") { actions.erase(it, stop) }
+        } else if (source == Locked.KEY) {
+            add(R.drawable.ic_unlock, "Move out") { release(it, stop) }
+            add(R.drawable.ic_share, "Share") { shareLocked(it) }
+            add(R.drawable.ic_trash, "Delete for good") { eraseLocked(it, stop) }
         } else {
             fun act(key: String) = Acts[key]!!.let { a -> add(a.icon, a.label) { a.run(this, it, stop) } }
             act("share"); act("favorite")

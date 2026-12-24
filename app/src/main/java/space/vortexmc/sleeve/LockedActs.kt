@@ -1,0 +1,112 @@
+package space.vortexmc.sleeve
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+
+// What can be done with locked photos, from the album and from the viewer.
+
+/** Asks for the PIN, or sets the album up first, and then moves these in. */
+fun Screen.lock(items: List<Media>, done: () -> Unit) {
+    LockedActivity.intake = LockedActivity.Intake(this, items, done)
+    startActivity(Intent(this, LockedActivity::class.java).putExtra("intake", true))
+}
+
+private val main = Handler(Looper.getMainLooper())
+
+/** Runs [task] away from the main thread, with a sheet that shows how far it is if it takes a moment. [total] is in bytes, or 0 if it can't be told and must not be stopped. */
+@SuppressLint("SetTextI18n")
+fun <T> Screen.work(title: String, total: Long, task: (LockedStore, (Int) -> Unit) -> T, done: (T) -> Unit) {
+    val store = Locked.store ?: return
+    if (Locked.job != null) return
+    val job = Locked.Job().also { Locked.job = it }
+    val sheet = Sheet(this, title).hold()
+    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 1000; isIndeterminate = total == 0L; indeterminateTintList = ColorStateList.valueOf(colors.ink)
+        progressTintList = ColorStateList.valueOf(colors.ink); progressBackgroundTintList = ColorStateList.valueOf(colors.softInk)
+    }
+    val label = text("Keep the app open until this is done.", 14f, colors.softInk).apply { setPadding(dp(24), dp(6), dp(24), dp(12)) }
+    sheet.list.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(24), dp(4), dp(24), dp(4)) })
+    sheet.list.addView(label)
+    if (total > 0) sheet.item("Stop", R.drawable.ic_close) { job.stop = true }
+    val show = Runnable { if (Locked.open && !isFinishing) sheet.show() }
+    val watch = object : Runnable {
+        override fun run() {
+            if (total > 0) { bar.progress = (job.past * 1000 / total).toInt(); label.text = "${bytes(job.past.coerceAtMost(total))} of ${bytes(total)}. Keep the app open." }
+            main.postDelayed(this, 150)
+        }
+    }
+    window.addFlags(FLAG_KEEP_SCREEN_ON)
+    main.postDelayed(show, 300); watch.run()
+    Locked.worker.execute {
+        val got = task(store) { n -> if (job.stop) throw Stopped(); job.past += n }
+        main.post {
+            main.removeCallbacks(show); main.removeCallbacks(watch)
+            window.clearFlags(FLAG_KEEP_SCREEN_ON)
+            Locked.job = null
+            sheet.close()
+            if (!isDestroyed) done(got)
+        }
+    }
+}
+
+private fun tell(s: Screen, message: String) { if (!s.isFinishing && !s.isDestroyed) s.notice(message) }
+
+/** Moves photos back to the folders they came from. */
+fun Screen.release(items: List<Media>, done: () -> Unit = {}) {
+    val list = items.mapNotNull(Locked::entry)
+    class Out(var ok: Int = 0, val places: HashSet<String> = HashSet(), var full: Boolean = false)
+    work("Moving out", list.sumOf { it.media.size } * 2, { store, tick ->
+        val out = Out()
+        try {
+            for (e in list) try {
+                if (Locked.free() < e.media.size + SPARE) { out.full = true; continue }
+                val path = store.release(e, tick)
+                out.ok++
+                if (path != e.media.path) out.places += path
+            } catch (x: Stopped) { throw x } catch (x: Exception) { Locked.warn("Moving out failed", x) }
+        } catch (x: Stopped) { /* What is out is out, the rest stays. */ }
+        try { store.tidy() } catch (x: Exception) { /* Locked in the meantime. It is worked out at the next unlock. */ }
+        out
+    }) { out ->
+        Locked.refresh(); Library.refreshSoon()
+        if (out.ok > 0) done()
+        val rest = if (out.ok == 1) "It's back in the gallery" else "${Actions.count(out.ok)} are back in the gallery"
+        tell(this, when {
+            out.full -> "Not enough free space to move everything out. What's left is still locked."
+            out.ok < list.size -> "Moved ${out.ok} of ${list.size} out. The rest is still locked."
+            out.places.isNotEmpty() -> "$rest, in ${out.places.first().trimEnd('/')}. Apps can't write to the old folder."
+            else -> rest
+        })
+    }
+}
+
+fun Screen.shareLocked(items: List<Media>) = ask(
+    if (items.size == 1) "Share a copy?" else "Share ${items.size} copies?",
+    "The app you choose gets a copy that is no longer locked. The original stays here.", "Share",
+) {
+    val list = items.mapNotNull(Locked::entry)
+    work("Getting ready", list.sumOf { it.media.size }, { _, tick ->
+        try { list.map { Locked.export(it, tick) } } catch (x: Exception) { if (x is Stopped) emptyList() else null }
+    }) { uris ->
+        if (uris == null) tell(this, "Couldn't make a copy to share. There may not be enough free space.")
+        else if (uris.isNotEmpty()) actions.share(list.map { it.media }, uris)
+    }
+}
+
+fun Screen.eraseLocked(items: List<Media>, done: () -> Unit = {}) = ask(
+    "Delete ${Actions.count(items.size)} for good?", (if (items.size == 1) "It exists only here" else "They exist only here") + " and won't go to the trash. This can't be undone.", "Delete",
+) {
+    val list = items.mapNotNull(Locked::entry)
+    work("Deleting", 0, { store, _ -> try { store.destroy(list) } catch (x: Exception) { Locked.warn("Deleting failed", x) } }) {
+        Locked.refresh(); done(); tell(this, "Deleted ${Actions.count(list.size)}")
+    }
+}
+
+/** Never fill the phone to the last byte. */
+const val SPARE = 100_000_000L

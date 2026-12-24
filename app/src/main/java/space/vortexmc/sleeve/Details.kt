@@ -13,7 +13,7 @@ fun Screen.showDetails(m: Media, uri: Uri) = Previews.slow.execute {
     var camera: String? = null; var settings: String? = null; var spot: DoubleArray? = null
     if (!m.video) try {
         val original = try { if (m.id >= 0) MediaStore.setRequireOriginal(uri).also { contentResolver.openInputStream(it)!!.close() } else uri } catch (e: Exception) { uri }
-        contentResolver.openInputStream(original)!!.use { i ->
+        (if (m.locked) Locked.stream(m) else contentResolver.openInputStream(original)!!).use { i ->
             val x = ExifInterface(i)
             val make = x.getAttribute(ExifInterface.TAG_MAKE)?.trim() ?: ""
             val model = x.getAttribute(ExifInterface.TAG_MODEL)?.trim() ?: ""

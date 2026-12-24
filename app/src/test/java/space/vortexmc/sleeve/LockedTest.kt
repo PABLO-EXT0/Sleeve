@@ -1,0 +1,327 @@
+package space.vortexmc.sleeve
+
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.Random
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/** Stands in for the phone's secure hardware. */
+class TestPhone(private var secret: ByteArray? = null) : PhoneKeys {
+    var broken = false
+    private var touch = ByteArray(32)
+    override fun make() { secret = random(32) }
+    override fun mix(data: ByteArray): ByteArray { if (broken) throw IOException("No answer"); return hmac(secret!!, data) }
+    override fun touch(iv: ByteArray?): Cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+        if (iv == null) { touch = random(32); init(Cipher.ENCRYPT_MODE, SecretKeySpec(touch, "AES")) } else init(Cipher.DECRYPT_MODE, SecretKeySpec(touch, "AES"), GCMParameterSpec(128, iv))
+    }
+    override fun dropTouch() {}
+}
+
+/** Stands in for the phone's gallery. */
+class TestGallery : Gallery {
+    class Item(val media: Media, var bytes: ByteArray, var pending: Boolean = false)
+    val items = LinkedHashMap<String, Item>()
+    val notes = ArrayList<JSONObject>()
+    private var next = 1000L
+    var full = false
+    var picture: ByteArray? = ByteArray(5000) { it.toByte() }
+
+    fun put(id: Long, bytes: ByteArray, name: String = "IMG_$id.jpg", video: Boolean = false, path: String = "DCIM/Camera/") =
+        Media(id, video, name, 7, "Camera", path, "external_primary", if (video) "video/mp4" else "image/jpeg", 1_700_000_000_123 + id, 1_700_000_500_000, bytes.size.toLong(), 300, 400, 0, false)
+            .also { items[it.uri.toString()] = Item(it, bytes) }
+
+    override fun read(uri: String) = items[uri]?.let { Gallery.Source(it.bytes.inputStream(), it.bytes.size.toLong()) } ?: throw IOException("Gone")
+    override fun stat(uri: String) = items[uri]?.let { Gallery.Stat(it.bytes.size.toLong(), it.media.modified, it.pending) }
+    override fun thumb(m: Media) = picture
+    override fun create(e: Entry): Gallery.Place {
+        val m = e.media.copy(id = next++, volume = e.volume)
+        items[m.uri.toString()] = Item(m, ByteArray(0), true)
+        return Gallery.Place(m.uri.toString(), m.path)
+    }
+    override fun write(uri: String, from: InputStream, tick: (Int) -> Unit): String {
+        val out = java.io.ByteArrayOutputStream()
+        val sha = from.drain(tick) { b, n -> out.write(b, 0, n); items[uri]!!.bytes = out.toByteArray(); if (full) throw IOException("Full") }
+        return sha
+    }
+    override fun publish(uri: String, e: Entry) { items[uri]!!.pending = false }
+    override fun remove(uri: String) { items.remove(uri) }
+    override fun recipes(ids: Set<Long>) = notes.filter { it.getLong("id") in ids || it.getLong("from") in ids }.map { JSONObject(it.toString()) }
+    override fun dropRecipes(some: List<JSONObject>) { notes.removeAll { n -> some.any { it.getLong("id") == n.getLong("id") && it.getLong("from") == n.getLong("from") } } }
+    override fun giveRecipes(some: List<JSONObject>) { dropRecipes(some); notes += some }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class LockedTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val key = random(32)
+    private val root get() = Root(key.clone())
+    private val rnd = Random(5)
+    private fun data(n: Int) = ByteArray(n).also(rnd::nextBytes)
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).hex()
+    private fun refused(what: String = "", block: () -> Unit) { try { block() } catch (e: Exception) { return }; fail("Not noticed: $what") }
+
+    @Before fun quick() { LockedKeys.LEAST = 1000 }
+
+    // One file
+
+    private fun seal(bytes: ByteArray, id: ByteArray = random(16)): File = File(folder.root, id.hex()).also { Sealed.write(it, id, root, JSONObject().put("name", "x"), bytes.inputStream()) }
+
+    @Test fun everySizeComesBack() {
+        val c = Sealed.CHUNK
+        for (n in listOf(0, 1, 15, 16, 17, 1000, c - 1, c, c + 1, 2 * c - 1, 2 * c, 2 * c + 1, 5 * c + 77)) {
+            val b = data(n)
+            Sealed(seal(b), root).use { s ->
+                assertEquals(n.toLong(), s.size)
+                assertArrayEquals("$n", b, s.all())
+                assertEquals(sha(b), s.head.getString("sha"))
+                assertEquals(sha(b), s.stream().drain())
+                assertEquals(-1, s.read(n.toLong(), ByteArray(4), 0, 4))
+                repeat(60) {
+                    if (n == 0) return@repeat
+                    val at = rnd.nextInt(n); val want = 1 + rnd.nextInt(100_000)
+                    val to = ByteArray(want + 3)
+                    var got = 0
+                    while (got < want) { val r = s.read(at.toLong() + got, to, 3 + got, want - got); if (r < 0) break; got += r }
+                    assertEquals(minOf(want, n - at), got)
+                    assertArrayEquals(b.copyOfRange(at, at + got), to.copyOfRange(3, 3 + got))
+                }
+            }
+        }
+    }
+
+    @Test fun anyChangeIsNoticed() {
+        val c = Sealed.CHUNK
+        val good = seal(data(3 * c + 100)).also { f -> Sealed(f, root).use { it.all() } }
+        val raw = good.readBytes()
+        val base = raw.size - (3 * c + 100 + 4 * Sealed.TAG)
+        val step = c + Sealed.TAG
+        fun bad(what: String, b: ByteArray) { good.writeBytes(b); refused(what) { Sealed(good, root).use { it.all() } } }
+        for (at in listOf(0, 3, 10, 21, 30, base - 1, base, base + step - 1, base + 2 * step + 9, raw.size - 1)) bad("byte $at", raw.clone().also { it[at] = (it[at].toInt() xor 1).toByte() })
+        bad("cut", raw.copyOf(raw.size - 1)); bad("last chunk gone", raw.copyOf(base + 3 * step)); bad("only the start", raw.copyOf(30)); bad("empty", ByteArray(0)); bad("longer", raw + ByteArray(20))
+        bad("swapped", raw.clone().also { raw.copyInto(it, base, base + step, base + 2 * step); raw.copyInto(it, base + step, base, base + step) })
+        bad("repeated", raw.clone().also { raw.copyInto(it, base + step, base, base + step) })
+        // A whole file under another file's name, and one chunk from another file.
+        val id = random(16)
+        File(folder.root, id.hex()).let { f -> f.writeBytes(raw); refused("renamed") { Sealed(f, root) } }
+        val other = seal(data(3 * c + 100)).readBytes()
+        bad("foreign chunk", raw.clone().also { other.copyInto(it, base, base, base + step) })
+        good.writeBytes(raw)
+        refused("other key") { Sealed(good, Root(random(32))) }
+        Sealed(good, root).use { it.all() }
+    }
+
+    @Test fun aWipedKeyRefusesToWork() {
+        val r = root
+        r.wipe()
+        refused { Sealed.write(File(folder.root, "00".repeat(16)), ByteArray(16), r, JSONObject(), data(10).inputStream()) }
+    }
+
+    // PIN and keys
+
+    private fun pin(s: String) = s.toCharArray()
+
+    @Test fun onlyTheRightPinOpens() {
+        val dir = File(folder.root, "locked"); val phone = TestPhone()
+        val keys = LockedKeys(dir, phone)
+        assertFalse(keys.exist)
+        val made = keys.create(pin("123456"), false).use { it.clone() }
+        assertTrue(keys.exist)
+        refused("set up twice") { keys.create(pin("0000"), false) }
+        val again = LockedKeys(dir, phone)
+        assertNull(again.open(pin("123457"))); assertNull(again.open(pin("")))
+        assertArrayEquals(made, again.open(pin("123456"))!!.use { it.clone() })
+        // On another phone the right PIN doesn't help.
+        assertNull(LockedKeys(dir, TestPhone(random(32))).open(pin("123456")))
+        // Trouble with the hardware isn't a wrong PIN.
+        phone.broken = true; refused { again.open(pin("123456")) }; phone.broken = false
+
+        val c = again.newTouchCipher()
+        again.addTouch(Root(made.clone()), c)
+        again.change(Root(made.clone()), pin("pässwörd"), true)
+        assertTrue(again.words && again.touch)
+        assertNull(again.open(pin("123456")))
+        assertArrayEquals(made, again.open(pin("pa\u0308sswo\u0308rd"))!!.use { it.clone() })
+        assertArrayEquals(made, again.openWith(again.touchCipher()).use { it.clone() })
+        again.dropTouch(); assertFalse(again.touch); assertNotNull(again.open(pin("pässwörd")))
+
+        // Either copy of the file is enough. With both gone, it never starts over on top of locked files.
+        File(dir, "keys").writeText("rubbish"); assertNotNull(again.open(pin("pässwörd")))
+        File(dir, "keys").delete(); assertNotNull(again.open(pin("pässwörd")))
+        File(dir, "keys").delete(); File(dir, "keys.2").delete(); File(dir, "items").mkdirs(); File(dir, "items/x").writeText("x")
+        assertTrue(again.exist); refused { again.create(pin("1111"), false) }; refused { again.open(pin("1111")) }
+    }
+
+    @Test fun waitsGrowAndCantBeSkipped() {
+        var now = 1_000_000L; var boot = 3
+        val f = File(folder.root, "tries")
+        fun tries() = Tries(f, { now }, { boot })
+        repeat(4) { tries().count(); assertEquals(0, tries().wait()) }
+        for (s in listOf(30, 60, 300, 900, 1800, 3600, 3600)) {
+            tries().count()
+            assertEquals(s * 1000L, tries().wait())
+            now += s * 1000L - 1; assertEquals(1, tries().wait())
+            now += 1; assertEquals(0, tries().wait())
+        }
+        tries().count(); now += 3_000_000
+        assertEquals(600_000, tries().wait())
+        boot++; now = 5_000 // Restarting the phone starts the wait again.
+        assertEquals(3_595_000, tries().wait())
+        now = 3_600_000; assertEquals(0, tries().wait())
+        val t = tries(); t.count(); t.undo(); assertEquals(0, tries().wait())
+        tries().clear(); tries().count(); assertEquals(0, tries().wait())
+        f.writeText("rubbish"); now = 100; assertEquals(29_900, tries().wait())
+    }
+
+    // Moving
+
+    private class Killed : Error()
+    private val gallery = TestGallery()
+    private val dir get() = File(folder.root, "album")
+    private fun store() = LockedStore(dir, root, gallery).apply { load() }
+    private fun content(s: LockedStore, e: Entry) = s.open(e).use { it.all() }
+    private fun lockAll(s: LockedStore, m: List<Media>) { s.arrive(m.map { s.add(it) {} }); m.forEach { gallery.items.remove(it.uri.toString()) }; s.settle(false) }
+
+    @Test fun goesInAndComesOutUnchanged() {
+        val a = data(200_000); val b = data(70)
+        val m = listOf(gallery.put(1, a), gallery.put(2, b, "clip.mp4", true, "Movies/Trip/"))
+        lockAll(store(), m)
+        assertTrue(gallery.items.isEmpty())
+        val s = store()
+        assertEquals(2, s.entries.size)
+        val e = s.entries.first { it.from == 1L }
+        assertArrayEquals(a, content(s, e)); assertArrayEquals(gallery.picture, s.preview(e))
+        assertEquals("IMG_1.jpg", e.media.name); assertTrue(e.media.locked && e.media.id < -1)
+        // Nothing readable is left lying around.
+        for (f in dir.walk().filter { it.isFile }) String(f.readBytes(), Charsets.ISO_8859_1).let { t -> assertFalse(f.name, "IMG_1" in t || "Camera" in t || "clip" in t) }
+        s.entries.forEach { s.release(it) {} }; s.tidy()
+        val out = gallery.items.values.sortedBy { it.media.name }
+        assertArrayEquals(a, out[0].bytes); assertArrayEquals(b, out[1].bytes)
+        assertEquals("Movies/Trip/", out[1].media.path); assertEquals(m[1].taken, out[1].media.taken); assertTrue(out[1].media.video)
+        assertEquals(0, store().entries.size); assertEquals(0, File(dir, "items").list()!!.size + File(dir, "previews").list()!!.size)
+    }
+
+    @Test fun refusingLeavesEverythingInTheGallery() {
+        val m = listOf(gallery.put(1, data(1000)), gallery.put(2, data(1000)))
+        val s = store()
+        s.arrive(m.map { s.add(it) {} })
+        gallery.items.remove(m[0].uri.toString()) // Android deleted only one.
+        assertEquals(1, s.settle(false))
+        assertEquals(listOf(1L), store().entries.map { it.from })
+        assertEquals(1, File(dir, "items").list()!!.size)
+    }
+
+    /** At every moment each photo is complete on at least one side, and after the next start it is on exactly one. */
+    @Test fun nothingIsLostWhereverItIsKilled() {
+        val a = data(150_000); val b = data(300)
+        fun kill(at: Int, start: LockedStore, work: (LockedStore) -> Unit): Boolean {
+            var n = 0
+            start.step = { if (n++ == at) throw Killed() }
+            return try { work(start); false } catch (e: Killed) { true }
+        }
+        fun verify(what: String) {
+            val s = LockedStore(dir, root, gallery).apply { load(); settle(true) }
+            assertFalse(what, gallery.items.values.any { it.pending })
+            val all = gallery.items.values.map { it.bytes } + s.entries.map { content(s, it) }
+            assertEquals(what, 2, all.size)
+            assertEquals(what, listOf(sha(a), sha(b)).sorted(), all.map(::sha).sorted())
+            assertTrue(what, s.entries.none { it.arriving || it.out != null })
+            assertEquals(what, s.entries.size, File(dir, "items").list()!!.size)
+            assertEquals(what, store().entries, s.entries)
+        }
+        fun fresh() { dir.deleteRecursively(); gallery.items.clear() }
+        for (deleted in 0..2) for (at in 0..40) {
+            fresh()
+            val m = listOf(gallery.put(1, a), gallery.put(2, b))
+            val cut = kill(at, store()) { s ->
+                s.arrive(m.map { s.add(it) {} })
+                m.take(deleted).forEach { gallery.items.remove(it.uri.toString()) }
+                s.step("answered")
+                s.settle(false)
+            }
+            verify("in, $deleted deleted, step $at")
+            if (!cut) { assertTrue(at > 10); break }
+        }
+        for (at in 0..40) {
+            fresh()
+            lockAll(store(), listOf(gallery.put(1, a), gallery.put(2, b)))
+            val cut = kill(at, store()) { s -> s.entries.forEach { s.release(it) {} }; s.tidy() }
+            // A copy that never got a note is an unfinished file, which Android removes by itself.
+            if (at == 0 || cut) gallery.items.values.removeAll { it.pending && it.bytes.isEmpty() }
+            verify("out, step $at")
+            if (!cut) { assertTrue(at > 10); break }
+        }
+    }
+
+    @Test fun aFullStorageOrAStopLeavesThePhotoWhereItWas() {
+        val m = gallery.put(1, data(300_000))
+        val s = store()
+        try { s.add(m) { throw Stopped() }; fail() } catch (e: Stopped) { }
+        assertEquals(0, File(dir, "items").list()!!.size)
+        lockAll(s, listOf(m))
+        gallery.full = true
+        refused { s.release(s.entries[0]) {} }
+        gallery.full = false
+        assertTrue(gallery.items.isEmpty()); assertNull(s.entries[0].out)
+        val file = File(dir, "items").listFiles()!![0]
+        val good = file.readBytes()
+        file.writeBytes(good.clone().also { it[it.size - 5] = 0; it[it.size - 6] = 1 })
+        refused { s.release(s.entries[0]) {} }
+        assertTrue("a damaged file isn't deleted", file.exists() && gallery.items.isEmpty())
+    }
+
+    @Test fun aDamagedIndexIsPutTogetherAgain() {
+        val a = data(500)
+        val m = (1L..3L).map { gallery.put(it, a + it.toByte()) }
+        val s = store()
+        lockAll(s, m.take(1)); lockAll(s, m.drop(1))
+        val before = s.entries.sortedBy { it.from }
+        for (gone in listOf(listOf("index"), listOf("index", "index.old"))) {
+            for (n in gone) File(dir, n).let { if (n == "index") it.writeBytes(it.readBytes().copyOf(40)) else it.delete() }
+            val again = LockedStore(dir, root, gallery).apply { load(); settle(true) }
+            assertEquals(before, again.entries.sortedBy { it.from })
+            assertArrayEquals(a + 2.toByte(), content(again, again.entries.first { it.from == 2L }))
+        }
+        // A file nobody can read is neither shown nor deleted.
+        val odd = File(dir, "items/" + "ab".repeat(16)).apply { writeText("?") }
+        assertEquals(3, store().entries.size); assertTrue(odd.exists())
+        store().run { destroy(entries.filter { it.from == 2L }) }
+        assertEquals(listOf(1L, 3L), store().entries.map { it.from }.sorted())
+    }
+
+    /** The recipe of an edited photo holds file names, so it goes in with it, and it is right again afterwards. */
+    @Test fun recipesFollowTheirPhotos() {
+        fun note(id: Long, from: Long) = JSONObject().put("id", id).put("name", "IMG_1_edit.jpg").put("from", from).put("fromName", "IMG_1.jpg")
+        for (first in listOf(1L, 2L)) {
+            dir.deleteRecursively(); gallery.items.clear(); gallery.notes.clear()
+            val m = listOf(gallery.put(1, data(100)), gallery.put(2, data(90), "IMG_1_edit.jpg"))
+            gallery.notes += listOf(note(2, 1), note(9, 8))
+            lockAll(store(), m.filter { it.id == first })
+            assertEquals(listOf(9L), gallery.notes.map { it.getLong("id") })
+            lockAll(store(), m.filter { it.id != first })
+            store().run { release(entries.first { it.from == first }) {}; tidy() }
+            assertEquals(1, gallery.notes.size)
+            store().run { release(entries[0]) {}; tidy() }
+            val n = gallery.notes.first { it.getLong("id") != 9L }
+            fun id(name: String) = gallery.items.values.first { it.media.name == name }.media.id
+            assertEquals(id("IMG_1_edit.jpg"), n.getLong("id")); assertEquals(id("IMG_1.jpg"), n.getLong("from"))
+        }
+    }
+}

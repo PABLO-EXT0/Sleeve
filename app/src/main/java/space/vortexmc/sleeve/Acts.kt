@@ -23,6 +23,7 @@ object Acts {
         Act("delete", "Delete", R.drawable.ic_trash) { s, l, done -> s.actions.trash(l, done) },
         Act("move", "Move", R.drawable.ic_move) { s, l, done -> s.actions.choose(l, true, done) },
         Act("copy", "Copy", R.drawable.ic_copy) { s, l, done -> s.actions.choose(l, false, done) },
+        Act("lock", "Move to Locked", R.drawable.ic_lock) { s, l, done -> s.lock(l, done) },
         Act("lookcopy", "Copy colors", R.drawable.ic_filter, one(Edits::edited)) { s, l, _ -> Edits.copyLook(s, l[0]) },
         Act("lookpaste", "Paste colors", R.drawable.ic_paste, { Edits.hasLook && photos(it) }) { s, l, done -> Edits.paste(s, l.filter { !it.video }, done) },
         Act("original", "Back to original", R.drawable.ic_revert, one(Edits::edited)) { s, l, _ -> Edits.revert(s, l[0]) },

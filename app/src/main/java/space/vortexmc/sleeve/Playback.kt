@@ -16,6 +16,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
 /** Plays the video on one page at a time, and owns the bar that controls it. */
 @SuppressLint("SetTextI18n")
@@ -67,7 +68,8 @@ class Playback(private val v: ViewerActivity) {
         val m = p.media ?: return
         stop()
         page = p
-        player = ExoPlayer.Builder(v).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
+        player = ExoPlayer.Builder(v).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+            .apply { if (m.locked) setMediaSourceFactory(DefaultMediaSourceFactory { LockedSource() }) }.build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setHandleAudioBecomingNoisy(true)
             setVideoTextureView(p.surface())

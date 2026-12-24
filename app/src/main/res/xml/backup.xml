@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11. The locked album's key can't leave the phone, so a copy of its files would be useless anywhere else. -->
+<full-backup-content>
+    <exclude domain="file" path="locked/" />
+</full-backup-content>

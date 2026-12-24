@@ -20,6 +20,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -81,6 +82,11 @@ abstract class Screen : ComponentActivity() {
     /** Full-screen photos can sit on plain black. */
     protected open val onBlack = false
     val actions = Actions(this)
+    private var front: Dialog? = null
+
+    /** Sheets and questions are windows of their own, so they have to be kept out of screenshots too if this screen is. */
+    fun track(d: Dialog) { front = d; d.window!!.setFlags(window.attributes.flags and FLAG_SECURE, FLAG_SECURE) }
+    fun closeDialog() { front?.dismiss(); front = null }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -201,6 +207,10 @@ class Sheet(private val s: Screen, title: String? = null) {
         return this
     }
 
+    /** Stays until [close]. */
+    fun hold() = apply { dialog.setCancelable(false) }
+    fun close() = dialog.dismiss()
+
     fun note(t: String): Sheet {
         list.addView(s.text(t, 13f, s.colors.softInk, Fonts.bold).apply { setPadding(dp(24), dp(18), dp(24), dp(6)) })
         return this
@@ -230,6 +240,7 @@ class Sheet(private val s: Screen, title: String? = null) {
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = true
         }
+        s.track(dialog)
         dialog.show()
     }
 }
@@ -243,7 +254,7 @@ private fun AlertDialog.dress(s: Screen) {
 
 fun Screen.ask(title: String, message: String?, yes: String, then: () -> Unit) {
     question().setTitle(title).setMessage(message)
-        .setPositiveButton(yes) { _, _ -> then() }.setNegativeButton("Cancel", null).show().dress(this)
+        .setPositiveButton(yes) { _, _ -> then() }.setNegativeButton("Cancel", null).create().also(::track).apply { show(); dress(this@ask) }
 }
 
 /** [tidy] returns null for what can't be used. */
