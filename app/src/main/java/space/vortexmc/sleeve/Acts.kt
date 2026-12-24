@@ -28,7 +28,7 @@ object Acts {
         OneTap,
         Act("smaller", "Share smaller", R.drawable.ic_resize, photos, short = "Smaller") { s, l, _ -> smaller(s, l) },
         Act("favorite", "Favorite", R.drawable.ic_heart) { s, l, done -> s.actions.favorite(l, done = done) },
-        Act("edit", "Edit", R.drawable.ic_edit, one { !it.video }) { s, l, _ -> s.edit(l[0]) },
+        Act("edit", "Edit", R.drawable.ic_edit, one()) { s, l, _ -> s.edit(l[0]) },
         Act("delete", "Delete", R.drawable.ic_trash) { s, l, done -> s.actions.trash(l, done) },
         Act("later", "Delete later", R.drawable.ic_later, short = "Later") { s, l, done -> s.deleteLater(l, done) },
         Act("move", "Move", R.drawable.ic_move) { s, l, done -> s.actions.choose(l, true, done) },
@@ -80,4 +80,5 @@ object Acts {
 
 /** The viewer has its own way in, because it follows the edited photo when the editor closes. */
 fun Screen.edit(m: Media) =
-    if (this is ViewerActivity) openEditor(m) else startActivity(Intent(this, EditorActivity::class.java).putExtra("id", m.id))
+    if (m.video) VideoActivity.open(this, m)
+    else if (this is ViewerActivity) openEditor(m) else startActivity(Intent(this, EditorActivity::class.java).putExtra("id", m.id))
