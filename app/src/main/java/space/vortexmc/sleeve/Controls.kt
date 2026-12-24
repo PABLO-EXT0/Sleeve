@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.abs
+import space.vortexmc.sleeve.Motion.springy
 
 /**
  * A slider with its name and value above it. It starts from the middle when [min] is below zero, clicks softly at zero, and goes
@@ -120,6 +121,7 @@ class Choices(private val s: Screen, private val labels: List<String>, private v
             line.addView(s.text(l, 14f, font = Fonts.bold).apply {
                 gravity = Gravity.CENTER; setPadding(dp(15), 0, dp(15), 0); isFocusable = true
                 setOnClickListener { chosen = i; pick(i) }
+                springy(0.9f)
             }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(6) })
         }
         addView(line)

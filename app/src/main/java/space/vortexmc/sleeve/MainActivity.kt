@@ -1,6 +1,7 @@
 package space.vortexmc.sleeve
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.content.Intent
@@ -18,6 +19,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -233,12 +235,19 @@ abstract class GridScreen : Screen() {
 /** An empty stack of cards, for the welcome screen. */
 @SuppressLint("ViewConstructor")
 private class Pile(s: Screen) : View(s) {
+    /** From 0, all on one pile, to 1. */
+    private var fan = 1f
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (ValueAnimator.areAnimatorsEnabled()) ValueAnimator.ofFloat(0f, 1f).setDuration(700).apply { interpolator = OvershootInterpolator(1.2f); addUpdateListener { fan = it.animatedValue as Float; invalidate() }; start() }
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { setShadowLayer(dp(16).toFloat(), 0f, 0f, 0x59000000) }
     override fun onDraw(c: Canvas) {
         val side = dp(10).toFloat(); val round = dp(32).toFloat()
         for (i in 0 until 5) {
             c.save()
-            c.translate(0f, height * (0.02f + 0.17f * i)); c.rotate((if (i % 2 == 0) -1.6f else 1.6f) * i, width / 2f, 0f)
+            val k = fan
+            c.translate(0f, height * (0.02f + 0.17f * i * k + 0.3f * (1 - k))); c.rotate((if (i % 2 == 0) -1.6f else 1.6f) * i * k, width / 2f, 0f)
             paint.color = Deck.cards[i % Deck.cards.size].first
             c.drawRoundRect(side, 0f, width - side, height * 0.27f, round, round, paint)
             c.restore()
@@ -328,6 +337,9 @@ class MainActivity : GridScreen() {
     private fun show(t: Int) {
         if (t == tab) return pages[t].stack.toTop()
         current?.stopPicking()
+        // When the app opens, the photos are just there.
+        val moved = tab >= 0
+        val to = if (t > tab) 1 else -1
         tab = t
         pages.forEachIndexed { i, p -> p.visibility = if (i == t) View.VISIBLE else View.GONE }
         current = pages[t].stack as? MediaGrid
@@ -337,9 +349,14 @@ class MainActivity : GridScreen() {
             nav.addView(tool(icon, label, if (i == t) colors.onInk else colors.ink) { show(i) }.apply {
                 isSelected = i == t
                 background = if (i == t) shape(colors.ink, 24) else ripple(null, 24)
+                if (moved && i == t) popIcon()
             }, LinearLayout.LayoutParams(0, dp(54), 1f))
         }
         fill()
+        if (moved) {
+            pages[t].stack.deal()
+            titles[t].apply { translationX = dp(36).toFloat() * to; animate().translationX(0f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator(2f)) }
+        }
     }
 
     private fun create() = askName("New album", "", "Choose photos") {
@@ -411,6 +428,7 @@ class GridActivity : GridScreen() {
         frame()
         Library.listen(refresh)
         fill()
+        if (savedInstanceState == null && !search) grid.deal()
         if (key == "copies") findCopies()
     }
 

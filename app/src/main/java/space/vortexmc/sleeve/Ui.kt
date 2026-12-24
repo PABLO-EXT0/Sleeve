@@ -33,6 +33,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import space.vortexmc.sleeve.Motion.pop
+import space.vortexmc.sleeve.Motion.rise
+import space.vortexmc.sleeve.Motion.springy
 
 val Context.density get() = resources.displayMetrics.density
 fun Context.dp(v: Int) = (v * density + 0.5f).toInt()
@@ -121,6 +124,7 @@ fun Screen.iconButton(icon: Int, label: String, tint: Int = colors.text, tap: (V
     isFocusable = true
     layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     setOnClickListener(tap)
+    springy(0.85f)
 }
 
 fun Screen.ripple(content: Int?, radius: Int = 24): RippleDrawable {
@@ -143,6 +147,7 @@ fun Screen.tool(icon: Int, label: String, tint: Int = colors.text, tap: (View) -
     contentDescription = label
     layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f)
     setOnClickListener(tap)
+    springy(0.9f)
 }
 
 fun Screen.row(vararg views: View) = LinearLayout(this).apply {
@@ -156,7 +161,11 @@ fun Screen.button(label: String, tap: () -> Unit) = text(label, 15f, colors.onMa
     setPadding(dp(24), dp(14), dp(24), dp(14))
     isFocusable = true
     setOnClickListener { tap() }
+    springy(0.94f)
 }
+
+/** The picture of a [tool], for when it was just chosen. */
+fun View.popIcon(from: Float = 0.7f) = ((this as? ViewGroup)?.getChildAt(0) ?: this).pop(from)
 
 fun View.insets(block: (l: Int, t: Int, r: Int, b: Int) -> Unit) {
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, i ->
@@ -241,6 +250,8 @@ class Sheet(private val s: Screen, title: String? = null) {
         }
         s.track(dialog)
         dialog.show()
+        // The rows follow the sheet one after the other. They can be tapped at once.
+        for (i in 0 until minOf(list.childCount, 12)) list.getChildAt(i).rise(10 + 5 * i, fade = false)
     }
 }
 
@@ -303,6 +314,6 @@ fun Activity.notice(message: String, action: String? = null, tap: () -> Unit = {
         setMargins(dp(12), 0, dp(12), if (dock != null) root.height - dock.top + dp(10) else low + dp(76))
     })
     bar.alpha = 0f; bar.translationY = dp(24).toFloat()
-    bar.animate().alpha(1f).translationY(0f).setDuration(220)
-    bar.postDelayed({ root.removeView(bar) }, if (action != null) 8000 else 3000)
+    bar.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
+    bar.postDelayed({ bar.animate().alpha(0f).translationY(bar.dp(16).toFloat()).setDuration(160).withEndAction { root.removeView(bar) } }, if (action != null) 8000 else 3000)
 }

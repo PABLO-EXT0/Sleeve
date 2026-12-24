@@ -2,11 +2,15 @@ package space.vortexmc.sleeve
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.view.HapticFeedbackConstants
@@ -198,20 +202,35 @@ class LockedActivity : GridScreen() {
         Sheet(this, "Forgot your ${name()}?").apply {
             say("The owner of this app can help. Send them a request, and they send you a code that works once, only on this phone. They can't see your photos.")
             item("Send a request", R.drawable.ic_send) { request() }
+            item("Ask on GitHub", R.drawable.ic_note, "Copies the request, to paste in an issue for ${Owner.PAGE.substringAfterLast("/")}") { askOnGitHub() }
             item("Enter the code", R.drawable.ic_unlock, "When you have an answer") { redeem() }
         }.show()
+    }
+
+    /** The request and the code are safe in a public place: the code can only be read by the phone that asked. */
+    private fun contact() = try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Owner.PAGE))) } catch (e: Exception) { notice("You can find them at ${Owner.PAGE.substringAfter("//")}") }
+
+    private fun askOnGitHub() = Locked.request { t ->
+        if (isDestroyed) return@request
+        if (t == null) return@request notice("The request couldn't be made. Restart the phone and try again.")
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sleeve", words(t)))
+        Toast.makeText(this, "Your request is copied. Paste it in an issue.", Toast.LENGTH_LONG).show()
+        contact()
     }
 
     /** The same, for someone who hasn't forgotten anything. */
     private fun explainHelp() = Sheet(this, "If you forget your ${name()}").apply {
         say("The owner of this app can help you unlock this album. Tap \"Forgot your ${name()}?\" where you enter it, and send them a request. They send you a code that works once, only on this phone. They can't see your photos.")
         say("If the app is deleted with its data, nobody can bring the photos back.")
+        item("Find the owner on GitHub", R.drawable.ic_note, Owner.PAGE.substringAfter("//")) { contact() }
     }.show()
+
+    private fun words(request: String) = "I forgot the ${name()} of my locked album in Sleeve. Please help me unlock it.\n\n$request"
 
     private fun request() = Locked.request { t ->
         if (isDestroyed) return@request
         if (t == null) return@request notice("The request couldn't be made. Restart the phone and try again.")
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "I forgot the ${name()} of my locked album in Sleeve. Please help me unlock it.\n\n$t"), "Send to the owner of Sleeve"))
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words(t)), "Send to the owner of Sleeve"))
     }
 
     private fun redeem() {

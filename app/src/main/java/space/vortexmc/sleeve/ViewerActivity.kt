@@ -468,6 +468,7 @@ class ViewerActivity : Screen() {
     override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id; fillTools(it) } }
 
     private var toolsFor: Any? = null
+    private var hearted: Pair<Long, Boolean>? = null
 
     /** The chosen buttons that fit this photo. */
     private fun fillTools(m: Media) {
@@ -476,10 +477,13 @@ class ViewerActivity : Screen() {
         val key = bar.map { it.key to it.short } to m.favorite
         if (key == toolsFor) return
         toolsFor = key
+        // Only when the heart was just given, not when moving on to a photo that has one.
+        val loved = m.favorite && hearted == m.id to false
+        hearted = m.id to m.favorite
         tools.removeAllViews()
         fun add(icon: Int, label: String, spoken: String = label, tap: (Media) -> Unit) =
             tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22); contentDescription = spoken }.also(tools::addView)
-        for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }
+        for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }.also { if (loved) it.popIcon(0.3f) }
         else a.dress(this, add(a.icon, a.short, a.label) { a.run(this, listOf(it)) {} })
         add(R.drawable.ic_menu, "More") { x -> Acts.more(this, x.name, listOf(x), bar.map { it.key }) }
     }
