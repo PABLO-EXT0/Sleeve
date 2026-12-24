@@ -1,0 +1,91 @@
+# Plan and status
+
+As of 24 December 2026, version 0.2.0. Keep this file up to date in the same pull request as the work.
+
+## Where things stand
+
+| Phase | What | Status |
+| --- | --- | --- |
+| 1 | Deck design, Focus, instant opening, photo editor | Done, in #1 |
+| 2 | Everyday tools and personal touches | Done, in #2 to #6 |
+| 3 | Collage, joining screenshots, video tools | Not started, waits for the owner |
+
+The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. Nothing was merged when this was written, so check what `main` has before you start.
+
+The owner tries each phase on a real phone before the next one starts.
+
+## Phase 1: done
+
+- **Deck**: every day is a colored card in a stack. Tabs for Photos, Screenshots and Albums, plus favorites, videos, large files, duplicates, trash and hidden albums.
+- **Focus**: a button in the viewer that shows only the open photo, on black.
+- **Opens instantly**: the last view shows while the app looks for new photos.
+- **Crop**: free, original, 1:1, 3:4, 4:3, 16:9 and 9:16. **Turn**: rotate, mirror, tilt to straighten.
+- **Filters** with a strength slider, and saving your own filter.
+- **Light and color**, and a gentle **one-tap fix** with a slider.
+- **Doodle**: pen, highlighter, arrows, shapes, eraser. **Text**: fonts, any color, optional background.
+- **Mosaic** by brush or box. The squares have a safe smallest size, and the saved copy doesn't hold what is under them.
+- **Frames**: white, black, any color, rounded corners, Polaroid with a caption.
+- **Copy colors** from one photo to many. Only colors, never the crop or drawings.
+- **Back to original**, and opening an edited photo again to change the edit.
+
+## Phase 2: done
+
+- **Share smaller**: small or medium copies, with their size shown before sending.
+- **Remove location** before sharing, as a setting and as a switch.
+- **Photos to PDF**, with pages that can be dragged into order.
+- **One-tap send** to a favorite app.
+- **Swipe to clean up**: left to delete, right to keep, with a last look before anything is deleted.
+- **Compare two photos** and keep the best.
+- **Delete later**: a photo goes to the trash after some days.
+- **Swipe up to file** a photo into one of up to four chosen albums.
+- **Notes on photos** that search can find.
+- **Card colors, album covers**, and **own buttons** under a photo.
+- **Locked album** with a PIN, a password, or a fingerprint or face on top. Forgetting the PIN loses the photos in it.
+
+## Phase 3: next
+
+One pull request per step. A good order, with the hardest last:
+
+1. **Collage**: layouts with parts that can be dragged, and plain borders. No decorations.
+2. **Join screenshots** into one long picture. The user can drag each join.
+3. **Video tools**, like a small CapCut with only the everyday things. Every edit saves a copy:
+   - **Trim** with handles at both ends.
+   - **Split and delete** a part in the middle.
+   - **Crop** with the same shapes as photos.
+   - **Music** from the user's own files, with volume, a start point, and mute for the original sound.
+   - **Text** over the video, with a place and a time.
+   - **Save a frame** as a photo.
+   - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button opens the video in the owner's VidSize app, or https://vortexmc.space/vidsize/ if it isn't installed. Check first whether VidSize accepts a video from another app. If it doesn't, tell the owner and don't change VidSize.
+
+   Test video on several kinds of files (different codecs, rotated, HDR, no sound, variable frame rate).
+
+## Later
+
+- **Send by hotspot**: sends one photo or everything selected through the owner's file transfer app, once that app is ready.
+- **Pro edits**: opens a video in the owner's future video editor, once that exists.
+
+Buttons for apps that aren't ready stay hidden.
+
+## Left out on purpose
+
+- Removing people, blurred backgrounds, person stickers and improving quality. They need AI or can't be done well enough.
+- Beautify, fixing slanted angles, and before and after pictures (collage covers those).
+- Cloud backup, memories and accounts.
+
+## Not checked yet
+
+All tests pass. On an emulated phone these worked: opening, the viewer, cropping, a filter, mosaic, saving, opening the edit again, moving a photo into the locked album and back out, saying no to Android's question, the Share smaller sheet, and swiping in Clean up. These still need a real phone:
+
+- How smooth it feels, above all scrolling, quick flicks in the viewer and pinching. The emulator is too slow to tell.
+- The keyboard with notes, text and search.
+- Real HEIC, motion and HDR photos, in the editor and when removing the location.
+- The app list of One-tap send.
+- Fingerprint and face unlock.
+- Delete later with Media management on, over several days.
+- Thousands of photos on a phone with little memory.
+
+## Open questions for the owner
+
+- Which phone is it? That decides what to test first.
+- Is Sleeve the final name? The package is `space.vortexmc.sleeve`, which can't change after the first public release.
+- Before a public release the app needs its own signing key. Builds so far use a throwaway test key that isn't in this repository.

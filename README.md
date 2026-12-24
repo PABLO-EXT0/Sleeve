@@ -2,6 +2,8 @@
 
 A fast photo and video gallery for Android 11 and newer. No internet permission, no AI, no accounts, no "memories".
 
+The goal and the rules are in [CLAUDE.md](CLAUDE.md). The plan, what is done and what comes next are in [docs/PLAN.md](docs/PLAN.md).
+
 ## Build
 
 Needs JDK 17 or newer and the Android SDK (platform 37).
