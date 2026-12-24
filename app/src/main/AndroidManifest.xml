@@ -77,6 +77,10 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".PickActivity" />
 
+        <activity
+            android:name=".JoinActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
         <service
             android:name=".LaterJob"
             android:exported="false"
