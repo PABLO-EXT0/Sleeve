@@ -2,6 +2,7 @@ package space.vortexmc.sleeve
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -98,7 +99,11 @@ class LockedActivity : GridScreen() {
 
     override fun finish() { Locked.lock(); super.finish() }
 
-    override fun onDestroy() { Library.ignore(refresh); super.onDestroy() }
+    override fun onDestroy() {
+        // The question lies on top of this screen and goes with it.
+        if (isFinishing) Locked.asking = false
+        Library.ignore(refresh); super.onDestroy()
+    }
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
@@ -284,7 +289,8 @@ class LockedActivity : GridScreen() {
                 else -> {
                     val from = made.entries.mapTo(HashSet()) { it.from }
                     Library.drop(from)
-                    actions.remove(list.filter { it.id in from }) { finishMoving(made) }
+                    Locked.asking = true
+                    actions.remove(list.filter { it.id in from }) { Locked.asking = false; finishMoving(made) }
                 }
             }
         }
@@ -311,6 +317,10 @@ class LockedActivity : GridScreen() {
     }
 
     companion object {
+        /** There is only ever one of these. Starting it again also closes a question from Android that was left open above the old one. */
+        fun open(from: Screen, intake: Boolean = false) =
+            from.startActivity(Intent(from, LockedActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).apply { if (intake) putExtra("intake", true) })
+
         var intake: Intake? = null
         private const val STAYED = "Nothing was moved. Everything is still in the gallery."
     }

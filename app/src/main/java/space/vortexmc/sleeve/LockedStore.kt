@@ -161,9 +161,12 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
     /** To be called before Android is asked to delete the originals. */
     fun arrive(made: List<Entry>) { entries = entries + made; save(); step("noted") }
 
-    /** Finds out for everything unfinished which side has it now. With [full] every byte is compared, not only size and date. Returns how many photos stayed in the gallery. */
-    fun settle(full: Boolean, tick: (Int) -> Unit = {}): Int {
-        val open = entries.filter { it.arriving || it.out != null }
+    /**
+     * Finds out for everything unfinished which side has it now. With [full] every byte is compared, not only size and date.
+     * While Android is still [asking] about originals, their copies are left alone: the answer could be yes after all. Returns how many photos stayed in the gallery.
+     */
+    fun settle(full: Boolean, asking: Boolean = false, tick: (Int) -> Unit = {}): Int {
+        val open = entries.filter { it.out != null || it.arriving && !asking }
         if (open.isEmpty()) return 0
         var stayed = 0
         val kept = HashSet<Long>()

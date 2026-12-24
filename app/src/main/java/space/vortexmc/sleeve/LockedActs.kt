@@ -1,7 +1,6 @@
 package space.vortexmc.sleeve
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +13,7 @@ import android.widget.ProgressBar
 /** Asks for the PIN, or sets the album up first, and then moves these in. */
 fun Screen.lock(items: List<Media>, done: () -> Unit) {
     LockedActivity.intake = LockedActivity.Intake(this, items, done)
-    startActivity(Intent(this, LockedActivity::class.java).putExtra("intake", true))
+    LockedActivity.open(this, true)
 }
 
 private val main = Handler(Looper.getMainLooper())

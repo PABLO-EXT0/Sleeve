@@ -71,6 +71,9 @@ object Locked {
         tries = Tries(File(dir, "tries"), SystemClock::elapsedRealtime) { Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0) }
     }
 
+    /** Android's question about deleting originals is still open somewhere. Until it is answered, the locked copies of them have to stay. */
+    @Volatile var asking = false
+
     // Opening
 
     fun wait() = tries.wait()
@@ -114,7 +117,7 @@ object Locked {
     private fun enter(r: Root, then: (Answer) -> Unit) {
         val s = LockedStore(dir, r, gallery)
         val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
-        if (ok) try { s.settle(true) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
+        if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
         sweep()
         main.post {
             if (!ok || front == 0) { r.wipe(); return@post then(Answer.BROKEN) }

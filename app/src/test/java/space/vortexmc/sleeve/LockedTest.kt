@@ -228,6 +228,16 @@ class LockedTest {
         assertEquals(1, File(dir, "items").list()!!.size)
     }
 
+    /** Android's question can still be open when the album is unlocked again. If the copy went now, a late yes would delete the only one left. */
+    @Test fun copiesStayWhileAndroidIsStillAsking() {
+        val m = gallery.put(1, data(1000))
+        store().run { arrive(listOf(add(m) {})) }
+        val s = store()
+        assertEquals(0, s.settle(true, asking = true)); assertEquals(1, s.entries.size)
+        gallery.items.clear()
+        store().run { settle(true); assertFalse(entries.single().arriving); assertEquals(1000, content(this, entries[0]).size) }
+    }
+
     /** At every moment each photo is complete on at least one side, and after the next start it is on exactly one. */
     @Test fun nothingIsLostWhereverItIsKilled() {
         val a = data(150_000); val b = data(300)

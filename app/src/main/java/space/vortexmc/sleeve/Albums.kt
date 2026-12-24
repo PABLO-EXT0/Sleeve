@@ -97,7 +97,7 @@ class AlbumsView(s: Screen) : Stack(s) {
             addView(s.text(l.detail, 12f, s.colors.soft).apply { maxLines = 1; setPadding(0, dp(3), 0, 0) })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9) })
         setOnClickListener {
-            if (l.key == "hidden") { showHidden = !showHidden; fill(); to(0) } else if (l.key == Locked.KEY) s.startActivity(Intent(s, LockedActivity::class.java)) else open(l.key)
+            if (l.key == "hidden") { showHidden = !showHidden; fill(); to(0) } else if (l.key == Locked.KEY) LockedActivity.open(s) else open(l.key)
         }
     }
 
