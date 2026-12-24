@@ -470,7 +470,7 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
         val wait = Waiting(this, "Saving. Keep the app open.", 1) { stopped = true; save?.cancel(); save = null; again() }
         save = VideoSave(this, media.uri, s, f, temp, { wait.at(it * 0.97f) }) { ok, dimmed ->
             save = null
-            if (!ok) return@VideoSave wait.done { again(); notice("Couldn't save. Your changes are still here, so you can try again.") }
+            if (!ok) return@VideoSave wait.done { again(); notice(if (s.hdr) "This phone couldn't save this HDR video" else "Couldn't save. Your changes are still here, so you can try again.") }
             val home = media.path.takeIf { Actions.allowed(it) || it.startsWith("Movies/") } ?: "Movies/Edited/"
             Making.pool.execute {
                 val uri = Making.file(this, true, home, Making.name("Video", "mp4"), "video/mp4") { _, to ->

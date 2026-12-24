@@ -52,20 +52,24 @@ class VideoSave(
         }
     }
 
-    fun start() = go(plain = false)
+    fun start() = go(0)
 
-    /** Phones can be bad at the newer kinds of video. With [plain], the result is one that every phone can make. */
-    private fun go(plain: Boolean) {
+    /**
+     * Phones can be bad at the newer kinds of video. After the first [round] the result is one that every phone can make, and there
+     * are two ways to get from HDR to that.
+     */
+    private fun go(round: Int) {
+        val plain = round > 0
         to.delete()
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, r: ExportResult) = end(true, s.hdr && r.colorInfo?.let { it.colorTransfer != C.COLOR_TRANSFER_HLG && it.colorTransfer != C.COLOR_TRANSFER_ST2084 } == true)
             override fun onError(composition: Composition, r: ExportResult, e: ExportException) {
                 Log.w("Sleeve", "Making the video failed: ${e.errorCodeName}", e)
-                if (!plain && e.errorCode in 3000..5999) { main.removeCallbacks(poll); go(plain = true) } else end(false, false)
+                if (round < (if (s.hdr) 2 else 1) && e.errorCode in 3000..5999) { main.removeCallbacks(poll); go(round + 1) } else end(false, false)
             }
         }
         try {
-            job = transformer(plain).addListener(listener).build().also { it.start(composition(plain), to.path) }
+            job = transformer(plain).addListener(listener).build().also { it.start(composition(round), to.path) }
             main.post(poll)
         } catch (e: Exception) { Log.w("Sleeve", "Making the video failed", e); end(false, false) }
     }
@@ -90,7 +94,7 @@ class VideoSave(
         setVideoMimeType(if (s.mime == MimeTypes.VIDEO_H265 && !plain) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264)
     }
 
-    private fun composition(plain: Boolean): Composition {
+    private fun composition(round: Int): Composition {
         val sound = s.sound && !film.mute
         val picture = EditedMediaItemSequence.Builder(if (sound) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO))
             .addItems(film.pieces.map { EditedMediaItem.Builder(item(from, it, s.length)).setRemoveAudio(!sound).build() }).build()
@@ -102,12 +106,13 @@ class VideoSave(
             EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).setIsLooping(true)
                 .addItem(EditedMediaItem.Builder(item(m)).setRemoveVideo(true).setEffects(Effects(listOf(quieter), emptyList())).build()).build()
         }
-        val redo = s.redo(film) || plain
+        val redo = s.redo(film) || round > 0
         return Composition.Builder(listOfNotNull(picture, song)).apply {
             setEffects(Effects(emptyList(), effects()))
             if (!redo) setTransmuxVideo(true)
             // Words can't be put on HDR.
-            else if (plain && s.hdr || s.hdr && film.words != null) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            else if (s.hdr && (round > 0 || film.words != null))
+                setHdrMode(if (round < 2) Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_MEDIACODEC)
         }.build()
     }
 

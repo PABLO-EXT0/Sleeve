@@ -166,7 +166,7 @@ class VideoTest {
         (Shots.find(a.window.decorView) { it is EditText } as EditText).setText("At the lake"); look()
         assertEquals("At the lake", a.film.caption!!.text)
         val was = a.film.caption!!; val g = over.frame
-        Shots.drag(over, g.left + was.x * g.width(), g.top + was.y * g.height(), g.left + was.x * g.width(), g.top + was.y * g.height() + 60, g.left + was.x * g.width(), g.top + was.y * g.height() + 120)
+        Shots.drag(over, g.left + was.x * g.width(), g.top + was.y * g.height(), g.left + was.x * g.width(), g.top + (was.y + 0.1f) * g.height(), g.left + was.x * g.width(), g.top + (was.y + 0.2f) * g.height())
         assertTrue(a.film.caption!!.y > was.y + 0.1f)
         val b = span.dp(26) + (span.width - 2f * span.dp(26)) * was.to / a.film.total
         Shots.drag(span, b - 5, 40f, b + 95, 40f); assertTrue(a.film.caption!!.to > was.to + 500); look(); Shots.screen(a, "video-text")
