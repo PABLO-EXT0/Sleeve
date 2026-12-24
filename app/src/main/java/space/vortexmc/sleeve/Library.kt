@@ -66,6 +66,10 @@ object Prefs {
     var columns: Int
         get() = p.getInt("columns", 3).let { n -> MediaGrid.STEPS.minBy { kotlin.math.abs(it - n) } }
         set(v) = p.edit().putInt("columns", v).apply()
+    /** When Sleeve last looked for an update. */
+    var looked: Long
+        get() = p.getLong("looked", 0)
+        set(v) = p.edit().putLong("looked", v).apply()
     var screenshotsInPhotos: Boolean
         get() = p.getBoolean("screens", false)
         set(v) = p.edit().putBoolean("screens", v).apply()

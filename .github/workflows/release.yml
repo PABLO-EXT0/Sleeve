@@ -1,0 +1,256 @@
+name: Sleeve release
+
+# The firm rule: nothing is signed or published until the owner approves
+# "Review deployments". Only the `publish` job (environment `release`) sees the
+# signing secrets and the deploy key, the one thing that may write the `feed`
+# branch the app reads. See docs/RELEASE.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the update feed (main only, waits for approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      code: ${{ steps.meta.outputs.code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # There is no Gradle wrapper, so the release of Gradle is pinned by its checksum.
+      - name: Install Gradle and the Android SDK parts
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+          echo "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b  $RUNNER_TEMP/gradle.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.9.4/bin" >> "$GITHUB_PATH"
+          SDKMANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Test and build the unsigned APK
+        run: gradle --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Rehearse the signing with throwaway keys
+        run: .github/scripts/test-signing.sh app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Read the version and write the notes
+        id: meta
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/app-release-unsigned.apk)
+          VERSION=$(sed -n "s/^package: .* versionName='\([0-9.]*\)'.*/\1/p" <<<"$BADGING")
+          CODE=$(sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          test -n "$VERSION" && test -n "$CODE"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "Version ${VERSION} (${CODE})" >> "$GITHUB_STEP_SUMMARY"
+          git log -n 10 --no-merges --pretty=format:"- %s" > dist/notes.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'PABLO-EXT0/Sleeve' }}
+    runs-on: ubuntu-latest
+    # Waits here for the required reviewer, before any secret reaches the runner.
+    environment: release
+    concurrency:
+      group: sleeve-feed
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      VERSION_CODE: ${{ needs.build.outputs.code }}
+    steps:
+      # GitHub creates a missing environment with no protection, so check.
+      - name: Refuse to run without a protected environment and feed branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_FEED_KEY: ${{ secrets.FEED_DEPLOY_KEY != '' }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/environments/release" > "$RUNNER_TEMP/environment.json"
+          jq -e '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0' \
+            "$RUNNER_TEMP/environment.json" > /dev/null || {
+            echo "::error::The 'release' environment has no required reviewer (docs/RELEASE.md)."
+            exit 1
+          }
+          jq -e '.can_admins_bypass == false' "$RUNNER_TEMP/environment.json" > /dev/null || {
+            echo "::error::Admins can bypass the 'release' environment. Turn that off (docs/RELEASE.md)."
+            exit 1
+          }
+          gh api "repos/${GITHUB_REPOSITORY}/environments/release/deployment-branch-policies" \
+            > "$RUNNER_TEMP/branches.json"
+          {
+            jq -e '.deployment_branch_policy
+                | .custom_branch_policies == true and .protected_branches == false' \
+              "$RUNNER_TEMP/environment.json" &&
+              jq -e '[.branch_policies[] | {name, type}] == [{name: "main", type: "branch"}]' \
+                "$RUNNER_TEMP/branches.json"
+          } > /dev/null || {
+            echo "::error::The 'release' environment must allow deployments from the main branch only (docs/RELEASE.md)."
+            exit 1
+          }
+          test "$HAS_FEED_KEY" = true || {
+            echo "::error::The 'release' environment has no FEED_DEPLOY_KEY secret (docs/RELEASE.md)."
+            exit 1
+          }
+          # Lists only the rules of rulesets that are being enforced.
+          gh api "repos/${GITHUB_REPOSITORY}/rules/branches/feed?per_page=100" > "$RUNNER_TEMP/rules.json"
+          jq -e '[.[].type] as $active
+              | ["creation", "update", "deletion"] | all(. as $rule | $active | index($rule))' \
+            "$RUNNER_TEMP/rules.json" > /dev/null || {
+            echo "::error::The 'feed' branch is not protected against creation, update and deletion (docs/RELEASE.md)."
+            exit 1
+          }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # A bad key must stop the run before anything is signed or released.
+      - name: Check that the deploy key can push (changes nothing)
+        env:
+          FEED_DEPLOY_KEY: ${{ secrets.FEED_DEPLOY_KEY }}
+        run: .github/scripts/push-feed.sh --check
+
+      # An old commit must not be released, say from a run left waiting.
+      - name: Refuse unless this commit is the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/check-main-head.sh
+
+      # With no feed branch yet, this is the first release.
+      - name: Refuse to replace the feed with the same or an older version
+        run: |
+          set -euo pipefail
+          .github/scripts/read-feed.sh > "$RUNNER_TEMP/served.json"
+          if [ -s "$RUNNER_TEMP/served.json" ]; then
+            SERVED=$(jq -er .versionCode "$RUNNER_TEMP/served.json")
+            if [ "$VERSION_CODE" -le "$SERVED" ]; then
+              echo "::error::The feed already serves versionCode $SERVED. Raise versionCode and versionName in app/build.gradle.kts."
+              exit 1
+            fi
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned
+          path: dist
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # No install scripts run here, and no secret is set yet.
+      - name: Install the signing tools
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --prefix .github/signer
+          SDKMANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "build-tools;36.0.0"
+
+      # The APK gets the app's own signature first, since that changes it.
+      - name: Sign the APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_OLD_KEYSTORE_BASE64: ${{ secrets.ANDROID_OLD_KEYSTORE_BASE64 }}
+          ANDROID_OLD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_OLD_KEYSTORE_PASSWORD }}
+          ANDROID_OLD_KEY_ALIAS: ${{ secrets.ANDROID_OLD_KEY_ALIAS }}
+          ANDROID_OLD_KEY_PASSWORD: ${{ secrets.ANDROID_OLD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir release-files
+          APK="release-files/Sleeve-${VERSION}-android.apk"
+          CERT=$(.github/scripts/sign-apk.sh dist/app-release-unsigned.apk "$APK")
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='space.vortexmc.sleeve' versionCode='${VERSION_CODE}' versionName='${VERSION}'" "$RUNNER_TEMP/badging.txt"
+          if grep -q "^application-debuggable" "$RUNNER_TEMP/badging.txt"; then
+            echo "::error::Refusing to release a debuggable APK" >&2
+            exit 1
+          fi
+          BEFORE=""
+          if [ -s "$RUNNER_TEMP/served.json" ]; then BEFORE=$(jq -er .certSha256 "$RUNNER_TEMP/served.json"); fi
+          .github/scripts/check-certificate.sh "$BEFORE" "$CERT"
+          echo "CERT_SHA256=$CERT" >> "$GITHUB_ENV"
+          printf 'APK signing certificate, SHA-256 (Orbit pins this):\n\n    %s\n' "$CERT" >> "$GITHUB_STEP_SUMMARY"
+
+      # The minisign signature is what Orbit checks the download against.
+      - name: Sign the download for the feed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "Missing TAURI_SIGNING_PRIVATE_KEY" >&2; exit 1; }
+          APK="release-files/Sleeve-${VERSION}-android.apk"
+          .github/signer/node_modules/.bin/tauri signer sign --app-version "$VERSION" "$APK" > /dev/null
+          node .github/scripts/verify-signature.mjs release/updater.pub "$APK"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          APK="release-files/Sleeve-${VERSION}-android.apk"
+          NOTES=$(cat dist/notes.txt)
+          export NOTES
+          node .github/scripts/make-feed.mjs "$APK" "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          (cd release-files && sha256sum "Sleeve-${VERSION}-android.apk" > "Sleeve-${VERSION}-android.apk.sha256")
+
+          .github/scripts/check-main-head.sh
+          gh release create "sleeve-v${VERSION}" release-files/* \
+            --repo "$REPO" \
+            --target "$GITHUB_SHA" \
+            --title "Sleeve ${VERSION}" \
+            --notes-file dist/notes.txt \
+            --latest
+
+      - name: Publish the update feed
+        env:
+          FEED_DEPLOY_KEY: ${{ secrets.FEED_DEPLOY_KEY }}
+        run: .github/scripts/push-feed.sh "$RUNNER_TEMP/latest.json"
+
+      - name: Check that the feed serves this release
+        run: |
+          set -euo pipefail
+          SERVED=$(.github/scripts/read-feed.sh | jq -er .versionCode)
+          test "$SERVED" = "$VERSION_CODE" || { echo "The feed branch has versionCode $SERVED, not $VERSION_CODE" >&2; exit 1; }
+          echo "The feed serves $VERSION (the app may see it about 5 minutes late)"

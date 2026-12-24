@@ -256,6 +256,12 @@ private class Pile(s: Screen) : View(s) {
 }
 
 class MainActivity : GridScreen() {
+    companion object {
+        /** The one that is on screen. */
+        var front: MainActivity? = null; private set
+    }
+    /** Waits until the photos are up, so that it is never in their way. */
+    private val look = Runnable { lookQuietly() }
     private lateinit var photos: MediaGrid
     private lateinit var screens: MediaGrid
     private lateinit var albums: AlbumsView
@@ -295,7 +301,7 @@ class MainActivity : GridScreen() {
             orientation = LinearLayout.VERTICAL
             addView(Pile(this@MainActivity), LinearLayout.LayoutParams(-1, 0, 1f))
             addView(text("Sleeve", 96f, font = Fonts.gothic).apply { ViewCompat.setAccessibilityHeading(this, true); setPadding(dp(24), dp(36), dp(24), 0) })
-            addView(text("Your photos and videos, straight from this phone. The app has no internet access, so nothing can leave it unless you share it.", 17f, colors.soft).apply {
+            addView(text("Your photos and videos, straight from this phone. Sleeve only goes online to update itself, so nothing leaves it unless you share it.", 17f, colors.soft).apply {
                 setPadding(dp(24), dp(10), dp(24), dp(28)); setLineSpacing(0f, 1.3f)
             })
             addView(button("Show my photos") { askAccess() }.apply {
@@ -385,6 +391,15 @@ class MainActivity : GridScreen() {
     override fun onResume() {
         super.onResume()
         if (!ready && mayRead()) build() else if (ready) { fill(); Library.refreshSoon() }
+        front = this
+        window.decorView.removeCallbacks(look)
+        if (ready) window.decorView.postDelayed(look, 4000)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (front === this) front = null
+        window.decorView.removeCallbacks(look)
     }
 
     override fun onStop() {

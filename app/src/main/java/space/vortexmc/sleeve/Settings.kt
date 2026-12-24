@@ -21,6 +21,8 @@ fun MainActivity.settings() {
     s.note("Sharing")
     s.item("Remove location when sharing", detail = "Sends copies that don't show where they were taken.", on = Prefs.hidePlace) { Prefs.hidePlace = !Prefs.hidePlace }
     s.item("One-tap send", detail = Prefs.sendTo?.second ?: "Choose your favorite app") { OneTap.choose(this) }
-    s.note("Sleeve ${packageManager.getPackageInfo(packageName, 0).versionName}, test version")
+    s.note("Sleeve")
+    val newer = Updates.found
+    s.item("Check for updates", detail = if (newer != null) "Version ${newer.version} is ready" else "You have ${versionName()}. Sleeve also looks once a day.") { lookForUpdate() }
     s.show()
 }

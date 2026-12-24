@@ -1,6 +1,6 @@
 # Plan and status
 
-As of 24 December 2026, version 0.4.0. Keep this file up to date in the same pull request as the work.
+As of 24 December 2026, version 0.5.0. Keep this file up to date in the same pull request as the work.
 
 ## Where things stand
 
@@ -10,6 +10,7 @@ As of 24 December 2026, version 0.4.0. Keep this file up to date in the same pul
 | 2 | Everyday tools and personal touches | Done, in #2 to #6 |
 | 2b | Help with a forgotten PIN | Done, in #7 |
 | 2c | GitHub as the way to reach the owner, and more movement | Done, in #11 |
+| 3b | Updates from inside the app, and a release workflow | Built, not yet released. See [RELEASE.md](RELEASE.md) |
 | 3 | Collage, joining screenshots, video tools | Done. The owner agreed to the clickable design. Collage is in #8, joining in #9 and the video tools in #10 |
 
 The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 to #11 build on it in that order, and #11 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
@@ -62,6 +63,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
    - **Save a frame** as a photo.
    - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button opens the video in the owner's VidSize app, or https://vortexmc.space/vidsize/ if it isn't installed. VidSize doesn't accept a video from another app yet, so Sleeve opens it and says which video to choose. Once VidSize takes `ACTION_SEND` with a video, Sleeve hands it over by itself.
 
+## Updates
+
+The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.
+
 ## Later
 
 - **Send by hotspot**: sends one photo or everything selected through the owner's file transfer app, once that app is ready.
@@ -89,9 +94,11 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - Joining real screenshots from the apps the owner uses, above all chats with a picture behind them.
 - Delete later with Media management on, over several days.
 - Thousands of photos on a phone with little memory.
+- A first release through GitHub, and then an update from it on a real phone.
+- Updating over the old test build with a signing lineage.
 
 ## Open questions for the owner
 
 - Which phone is it? That decides what to test first.
 - Is Sleeve the final name? The package is `space.vortexmc.sleeve`, which can't change after the first public release.
-- Before a public release the app needs its own signing key. Builds so far use a throwaway test key that isn't in this repository.
+- Can the old throwaway key of the installed test build still be found? With it, the first release can update that install ([RELEASE.md](RELEASE.md)).
