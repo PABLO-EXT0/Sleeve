@@ -149,23 +149,26 @@ object Sharing {
         s: Screen, items: List<Media>, size: Shrink? = null, hide: Boolean = Prefs.hidePlace, parcel: Parcel = Parcel(s.applicationContext, items),
         out: (Intent) -> Unit = { s.startActivity(Intent.createChooser(it, null)) },
     ) {
-        fun go(l: List<Ready>) {
-            try { out(intent(s, l.map { it.uri }, l.map { it.mime })) }
-            catch (e: RuntimeException) { s.notice(if (l.size > 1) "That's too many to share at once. Try fewer." else "Couldn't share this") }
-        }
-        if (size == null && !hide) return go(items.map { Ready(it.uri, it.mime) })
+        if (size == null && !hide) return hand(s, items.map { Ready(it.uri, it.mime) }, out)
         tidy(s.applicationContext)
         val wait = Waiting(s, if (items.size == 1) "Getting it ready" else "Getting ${items.size} ready", items.size) { parcel.stop() }
         parcel.fill(size, hide, wait::at) { l ->
-            wait.done {
-                val left = l.count { it.placed }
-                if (left == 0) go(l) else s.ask(
-                    if (items.size == 1) "The location is still in there" else "The location is still in $left of ${items.size}",
-                    "Sleeve can't remove it from ${if (left == 1) "this file" else "these files"}, so whoever gets ${if (left == 1) "it" else "them"} may see where ${if (left == 1) "it was" else "they were"} taken.",
-                    "Send anyway",
-                ) { go(l) }
-            }
+            wait.done { hand(s, l, out) }
         }
+    }
+
+    /** Gives what is ready to [out], after asking if some of it still has a location that should have gone. */
+    fun hand(s: Screen, l: List<Ready>, out: (Intent) -> Unit = { s.startActivity(Intent.createChooser(it, null)) }) {
+        fun go() {
+            try { out(intent(s, l.map { it.uri }, l.map { it.mime })) }
+            catch (e: RuntimeException) { s.notice(if (l.size > 1) "That's too many to share at once. Try fewer." else "Couldn't share this") }
+        }
+        val left = l.count { it.placed }
+        if (left == 0) go() else s.ask(
+            if (l.size == 1) "The location is still in there" else "The location is still in $left of ${l.size}",
+            "Sleeve can't remove it from ${if (left == 1) "this file" else "these files"}, so whoever gets ${if (left == 1) "it" else "them"} may see where ${if (left == 1) "it was" else "they were"} taken.",
+            "Send anyway",
+        ) { go() }
     }
 
     fun intent(c: Context, uris: List<Uri>, mimes: List<String>): Intent {

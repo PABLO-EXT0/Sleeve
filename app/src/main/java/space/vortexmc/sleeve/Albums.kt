@@ -52,6 +52,7 @@ class AlbumsView(s: Screen) : Stack(s) {
             Link("copies", "Duplicates", R.drawable.ic_copy, "Find"),
             Link("clean", "Clean up", R.drawable.ic_clean, "Swipe"),
             Link("trash", "Trash", R.drawable.ic_trash, say(Library.trash.size)),
+            Link(Locked.KEY, "Locked", R.drawable.ic_lock, if (Locked.ready) "Private" else "Set up"),
             if (gone.isEmpty()) null else Link("hidden", if (showHidden) "Go back" else "Hidden", R.drawable.ic_hide, if (showHidden) "All albums" else say(gone.size)),
         ))
         val order: Comparator<Album> = when (Prefs.albumSort) {
@@ -100,7 +101,12 @@ class AlbumsView(s: Screen) : Stack(s) {
             addView(s.text(l.detail, 12f, s.colors.soft).apply { maxLines = 1; setPadding(0, dp(3), 0, 0) })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9) })
         setOnClickListener {
-            if (l.key == "hidden") { showHidden = !showHidden; fill(); to(0) } else if (l.key == "clean") Places.choose(s) else open(l.key)
+            when (l.key) {
+                "hidden" -> { showHidden = !showHidden; fill(); to(0) }
+                "clean" -> Places.choose(s)
+                Locked.KEY -> LockedActivity.open(s)
+                else -> open(l.key)
+            }
         }
     }
 

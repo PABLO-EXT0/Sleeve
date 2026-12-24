@@ -31,6 +31,8 @@ class Snapshot(val total: Int, val items: List<Media>) {
             }
         } catch (e: Exception) { null }
 
+        fun forget(f: File) { f.delete(); written = null }
+
         fun write(f: File, s: Snapshot) {
             if (s.items == written && s.total == total) return
             try {

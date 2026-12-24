@@ -58,6 +58,7 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     systemProperty("robolectric.graphicsMode", "NATIVE")
     systemProperty("robolectric.dependency.repo.id", "central-mirror")
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")

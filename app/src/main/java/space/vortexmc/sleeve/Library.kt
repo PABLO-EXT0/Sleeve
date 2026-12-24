@@ -32,6 +32,7 @@ class App : Application() {
         Sharing.tidy(this)
         Later.init(this)
         Notes.init(this)
+        Locked.init(this)
         Thumbs.warm(this)
     }
 }
@@ -158,7 +159,10 @@ object Library {
     }
 
     /** Leaves nothing behind once the app may no longer see any photos. */
-    fun forget() = io.execute { newest.delete(); Thumbs.forget(app) }
+    fun forget() = io.execute { Snapshot.forget(newest); Thumbs.forget(app) }
+
+    /** Clears what was kept about photos that are being locked. The snapshot is written again from what is left. */
+    fun drop(ids: Set<Long>) = io.execute { Snapshot.forget(newest); Thumbs.drop(app, ids); Previews.drop(ids) }
 
     fun refreshSoon() {
         main.removeCallbacks(reload)
@@ -238,6 +242,7 @@ object Library {
             key == "large" -> seen.filter { it.size >= 10_000_000 }.sortedByDescending { it.size }
             key == "copies" -> liveCopies()
             key == "trash" -> trash
+            key == Locked.KEY -> Locked.items
             key.startsWith("album:") -> {
                 val id = key.substring(6).toLong()
                 Prefs.sort(key).apply(albums.firstOrNull { it.id == id }?.items ?: emptyList())
@@ -262,6 +267,7 @@ object Library {
         key == "copies" -> "Duplicates"
         key == "trash" -> "Trash"
         key == "screens" -> "Screenshots"
+        key == Locked.KEY -> "Locked"
         key.startsWith("album:") -> albums.firstOrNull { "album:${it.id}" == key }?.name ?: "Album"
         else -> "Photos"
     }

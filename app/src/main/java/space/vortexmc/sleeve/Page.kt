@@ -96,7 +96,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
         if (old?.id != m.id) {
             clear(); media = m
             ratio = if (m.width > 0 && m.height > 0) m.width / m.height.toFloat() else 1f
-            if (m.id >= 0) thumb = Thumbs.peek(m)
+            if (m.id != -1L) thumb = Thumbs.peek(m)
         } else stale = true
         play.visibility = if (m.video) VISIBLE else GONE
         job?.cancel(false)
@@ -128,7 +128,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
         if (!m.animated) return tile(m)
         Previews.slow.execute {
             val d: Drawable? = try {
-                ImageDecoder.decodeDrawable(ImageDecoder.createSource(v.contentResolver, v.uri(m))) { d, i, _ -> if (!i.isAnimated) d.setTargetSize(1, 1) }
+                ImageDecoder.decodeDrawable(if (m.locked) Locked.source(m) else ImageDecoder.createSource(v.contentResolver, v.uri(m))) { d, i, _ -> if (!i.isAnimated) d.setTargetSize(1, 1) }
             } catch (e: Exception) { null }
             post {
                 if (media != m || v.isDestroyed) return@post
@@ -145,6 +145,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     private fun tile(m: Media) {
         val z = object : SubsamplingScaleImageView(v) { override fun onTouchEvent(e: MotionEvent) = false }
         z.orientation = SubsamplingScaleImageView.ORIENTATION_USE_EXIF
+        if (m.locked) { z.setRegionDecoderFactory { LockedRegions(m) }; z.setBitmapDecoderFactory { LockedWhole(m) } }
         z.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         z.setMinimumTileDpi(160)
         z.setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_OUTSIDE)
@@ -165,7 +166,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
                 if (second) return
                 second = true
                 Previews.slow.execute {
-                    val b = Edits.decode(v, v.uri(m), 3000)
+                    val b = if (m.locked) Locked.decode(m, 3000) else Edits.decode(v, v.uri(m), 3000)
                     post {
                         if (media != m || tiles !== z) return@post
                         if (b == null) { dropTiles(); if (shot == null && v.now() == m) v.notice("This file can't be opened") }
@@ -177,7 +178,9 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
         tiles = z
         addView(z, 0, LayoutParams(-1, -1))
         place()
-        z.setImage(ImageSource.uri(v.uri(m)))
+        if (!m.locked) return z.setImage(ImageSource.uri(v.uri(m)))
+        // The view can only look up how a photo is turned in files it can open itself.
+        Previews.slow.execute { val turn = Locked.turn(m); post { if (tiles === z) { z.orientation = turn; z.setImage(ImageSource.uri(v.uri(m))) } } }
     }
 
     private fun dropTiles() { tiles?.let { removeView(it); it.recycle() }; tiles = null; crisp = false; asked = false }

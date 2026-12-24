@@ -48,7 +48,7 @@ object Notes {
         try {
             if (file.baseFile.exists()) JSONArray(String(file.readFully())).let { a ->
                 for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
-                    val n = Note(o.getLong("id"), o.getString("name"), o.getLong("size"), o.getString("path"), o.getString("volume"), o.getString("text"), o.optLong("gone"))
+                    val n = note(o)
                     if (by.indexOfKey(n.id) < 0) by.put(n.id, n) else lost += n
                 }
             }
@@ -59,6 +59,8 @@ object Notes {
         }
         return Book(by, lost)
     }
+
+    private fun note(o: JSONObject) = Note(o.getLong("id"), o.getString("name"), o.getLong("size"), o.getString("path"), o.getString("volume"), o.getString("text"), o.optLong("gone"))
 
     private fun keep(by: LongSparseArray<Note>, lost: List<Note>) {
         val b = Book(by, lost)
@@ -97,6 +99,26 @@ object Notes {
     fun hand(from: Long, to: Long) = synchronized(this) {
         val n = book.by[from] ?: return@synchronized
         keep(book.by.clone().apply { remove(from); put(to, n.copy(id = to, gone = 0)) }, book.lost)
+    }
+
+    // The locked album takes the notes of its photos with it and brings them back.
+
+    /** Notes on these photos, also if the photos were just found to be gone. */
+    fun about(ids: Set<Long>): List<JSONObject> = book.let { b -> b.by.valueIterator().asSequence() + b.lost }.filter { it.id in ids }.map { it.json() }.toList()
+
+    fun give(some: List<JSONObject>) = synchronized(this) {
+        if (some.isEmpty()) return
+        val by = book.by.clone()
+        some.map { note(it).copy(gone = 0) }.forEach { by.put(it.id, it) }
+        keep(by, book.lost)
+    }
+
+    fun drop(some: List<JSONObject>) = synchronized(this) {
+        val gone = some.mapTo(HashSet()) { it.getLong("id") to it.getString("text") }
+        val by = LongSparseArray<Note>()
+        book.by.forEach { id, n -> if (id to n.text !in gone) by.put(id, n) }
+        val lost = book.lost.filter { it.id to it.text !in gone }
+        if (by.size() != book.by.size() || lost.size != book.lost.size) keep(by, lost)
     }
 
     /** Follows photos that were renamed, moved or given a new number, and drops notes whose photos have been gone for long. */
