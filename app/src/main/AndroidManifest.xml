@@ -72,6 +72,11 @@
             android:name=".CompareActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
+        <activity
+            android:name=".CollageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".PickActivity" />
+
         <service
             android:name=".LaterJob"
             android:exported="false"

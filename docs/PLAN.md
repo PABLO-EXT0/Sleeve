@@ -9,9 +9,9 @@ As of 24 December 2026, version 0.3.0. Keep this file up to date in the same pul
 | 1 | Deck design, Focus, instant opening, photo editor | Done, in #1 |
 | 2 | Everyday tools and personal touches | Done, in #2 to #6 |
 | 2b | Help with a forgotten PIN | Done, in #7 |
-| 3 | Collage, joining screenshots, video tools | Not started, waits for the owner |
+| 3 | Collage, joining screenshots, video tools | Started. The owner agreed to the clickable design. Collage is done, in #8 |
 
-The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 builds on it and has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
+The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 and #8 build on it, and #8 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
 
 The owner tries each phase on a real phone before the next one starts.
 
@@ -48,7 +48,7 @@ The owner tries each phase on a real phone before the next one starts.
 
 One pull request per step. A good order, with the hardest last:
 
-1. **Collage**: layouts with parts that can be dragged, and plain borders. No decorations.
+1. **Collage** (done): 2 to 9 photos in layouts with lines that can be dragged. Each photo can be moved, zoomed, turned, mirrored, swapped and replaced. Five shapes, and a plain border with any color and round corners. No decorations.
 2. **Join screenshots** into one long picture. The user can drag each join.
 3. **Video tools**, like a small CapCut with only the everyday things. Every edit saves a copy:
    - **Trim** with handles at both ends.
@@ -84,6 +84,7 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - The app list of One-tap send.
 - Fingerprint and face unlock.
 - Sending an unlock request through a real chat app, and pasting the code.
+- Pinching and dragging in a collage.
 - Delete later with Media management on, over several days.
 - Thousands of photos on a phone with little memory.
 

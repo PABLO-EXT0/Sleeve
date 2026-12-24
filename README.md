@@ -32,6 +32,8 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Edits.kt` | Saves edited copies, remembers their recipes, copies colors to other photos and goes back to the original. |
 | `CleanActivity.kt`, `Swipes.kt`, `Cleanup.kt` | Swiping through a month, an album or a collection to delete or keep, the last look before anything is deleted, and remembering what was kept. |
 | `Compare.kt` | Two photos on one screen that zoom and move together. |
+| `Making.kt` | What the screens that make something new share: the frame around them, saving a new file, and picking a photo. |
+| `Collage.kt`, `CollageActivity.kt` | Collages: the layouts and how a photo lies in its place, and the screen where everything is dragged. The preview and the saved picture are drawn by the same code. |
 | `Later.kt` | Photos that go to the trash after some days: by a job when Media management is on, otherwise by asking when the app is opened. |
 | `Sharing.kt`, `ShareViews.kt`, `Shrink.kt` | Share, and Share smaller: makes the copies that are sent, and shows how big they are. |
 | `Place.kt` | Wipes the place a photo or video was taken, without compressing it again. |
