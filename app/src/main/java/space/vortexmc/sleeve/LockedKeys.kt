@@ -6,8 +6,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.spec.PKCS8EncodedKeySpec
 import java.text.Normalizer
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -62,6 +64,8 @@ object RealKeys : PhoneKeys {
 class LockedKeys(private val dir: File, private val phone: PhoneKeys) {
     private val first = File(dir, "keys")
     private val second = File(dir, "keys.2")
+    /** A request to the owner that waits for its answer. */
+    private val asked = File(dir, "asked")
 
     /** True as soon as there is anything that a new setup could make unreadable. */
     val exist get() = first.exists() || second.exists() || File(dir, "items").list()?.isNotEmpty() == true
@@ -75,7 +79,7 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys) {
         phone.make()
         val root = Root(random(32))
         try {
-            save(JSONObject().put("words", words).put("wraps", JSONArray().put(wrap(root, pin))))
+            save(JSONObject().put("words", words).put("wraps", JSONArray().put(wrap(root, pin)).also { w -> help(root)?.let(w::put) }))
             // Nothing may be locked before it is certain that it can be unlocked again.
             check(open(pin)?.let { it.use { a -> root.use(a::contentEquals) }.also { _ -> it.wipe() } } == true) { "Unlocking failed" }
         } catch (e: Exception) { first.delete(); second.delete(); root.wipe(); throw e }
@@ -97,7 +101,10 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys) {
         val all = read()
         val wraps = JSONArray().put(wrap(root, pin))
         find(all, "touch")?.let(wraps::put)
+        // Made new every time, so an answer from the owner that was used once is worth nothing afterwards.
+        help(root)?.let(wraps::put)
         save(JSONObject().put("words", words).put("wraps", wraps))
+        forgetRequest()
     }
 
     private fun wrap(root: Root, pin: CharArray): JSONObject {
@@ -137,19 +144,60 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys) {
     fun addTouch(root: Root, c: Cipher) {
         val all = read()
         val sealed = root.use { c.doFinal(it) }
-        all.put("wraps", JSONArray().put(find(all, "pin")).put(JSONObject().put("type", "touch").put("iv", c.iv.hex()).put("box", sealed.hex())))
-        save(all)
+        save(all.swap("touch", JSONObject().put("type", "touch").put("iv", c.iv.hex()).put("box", sealed.hex())))
     }
 
     fun dropTouch() {
-        val all = read()
-        save(all.put("wraps", JSONArray().put(find(all, "pin"))))
+        save(read().swap("touch", null))
         phone.dropTouch()
+    }
+
+    // The owner's help
+
+    /** True if the owner can help to open this album. */
+    val helped get() = try { owner != null && find(read(), "owner")?.getString("id") == owner?.id?.hex() } catch (e: Exception) { false }
+
+    private fun help(root: Root): JSONObject? {
+        val o = owner ?: return null
+        val (made, secret) = o.seal()
+        val key = try { phone.mix(secret) } finally { secret.fill(0) }
+        return JSONObject().put("type", "owner").put("id", o.id.hex()).put("made", made.hex()).put("box", root.use { box(key, it, OWNER) }.hex()).also { key.fill(0) }
+    }
+
+    /** For albums from before there was help, or with a key the owner doesn't use any more. True if something changed. */
+    fun addHelp(root: Root): Boolean {
+        if (owner == null || helped) return false
+        save(read().swap("owner", help(root)))
+        return true
+    }
+
+    /** What the user sends to the owner. It stays the same until it is answered, or until the PIN was right after all. */
+    fun request(): String {
+        val made = find(read(), "owner")!!.getString("made")
+        val a = pending(made) ?: Owner.pair().let { JSONObject().put("made", made).put("key", it.private.encoded.hex()).put("asked", Owner.bytes(it.public).hex()) }.also { asked.put(it.toString().toByteArray()) }
+        return owner!!.request(made.unhex(), a.getString("asked").unhex())
+    }
+    private fun pending(made: String) = try { JSONObject(asked.readText()).takeIf { it.getString("made") == made } } catch (e: Exception) { null }
+    fun forgetRequest() { asked.delete() }
+
+    /** Null if this isn't the owner's answer to the last request. It keeps working until a new PIN is set. */
+    fun openWith(code: String): Root? {
+        val w = find(read(), "owner") ?: return null
+        val a = pending(w.getString("made")) ?: return null
+        val mine = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(a.getString("key").unhex()))
+        val secret = owner?.answer(code, w.getString("made").unhex(), mine, a.getString("asked").unhex()) ?: return null
+        val key = try { phone.mix(secret) } finally { secret.fill(0) }
+        return try { Root(unbox(key, w.getString("box").unhex(), OWNER)) } finally { key.fill(0) }
     }
 
     // The file: a checksum, then JSON.
 
     private fun find(all: JSONObject, type: String): JSONObject? = all.getJSONArray("wraps").let { w -> (0 until w.length()).map(w::getJSONObject).firstOrNull { it.getString("type") == type } }
+    /** Puts [wrap] in the place of the one of this [type]. */
+    private fun JSONObject.swap(type: String, wrap: JSONObject?): JSONObject {
+        val others = getJSONArray("wraps").let { w -> (0 until w.length()).map(w::getJSONObject) }.filter { it.getString("type") != type }
+        return put("wraps", JSONArray(others + listOfNotNull(wrap)))
+    }
     private fun sum(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).hex()
     private fun pack(o: JSONObject) = o.toString().let { sum(it) + it }.toByteArray()
     private fun raw(f: File) = try { f.readText().let { t -> JSONObject(t.substring(64)).takeIf { sum(t.substring(64)) == t.substring(0, 64) } } } catch (e: Exception) { null }
@@ -158,7 +206,10 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys) {
 
     companion object {
         private val PIN = "Sleeve locked album, pin, 1".toByteArray()
+        private val OWNER = "Sleeve locked album, owner, 1".toByteArray()
         internal var LEAST = 120_000L
+        /** Null while there is no public key. */
+        internal var owner: Owner? = if (Owner.KEY.isEmpty()) null else Owner(Owner.KEY)
     }
 }
 

@@ -168,10 +168,13 @@ class Gate(private val s: Screen, private val back: () -> Unit) : LinearLayout(s
         else keyboard.hideSoftInputFromWindow(windowToken, 0)
     }
 
-    /** Asks for a PIN, or for a password if [letters]. */
-    fun ask(name: String, text: String, letters: Boolean, more: List<Pair<String, () -> Unit>>, then: (CharArray) -> Unit) {
+    /** Asks for a PIN, or for a password if [letters]. A [code] from someone else can be read while it is typed. */
+    fun ask(name: String, text: String, letters: Boolean, more: List<Pair<String, () -> Unit>>, code: Boolean = false, then: (CharArray) -> Unit) {
         show(name, text, dots = !letters, field = letters)
         this.then = then
+        field.hint = if (code) "Code" else "Password"
+        field.inputType = InputType.TYPE_CLASS_TEXT or if (code) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_TEXT_VARIATION_PASSWORD
+        field.typeface = Fonts.sans // Android changes it together with the type.
         for ((label, tap) in more) links.addView(s.text(label, 14f, s.colors.text, Fonts.bold).apply {
             gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0); background = s.ripple(null, 24); isFocusable = true
             setOnClickListener { tap() }

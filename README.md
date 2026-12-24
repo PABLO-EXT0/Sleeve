@@ -49,10 +49,23 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Locked.kt` | Opens the album with the PIN, locks it when the app leaves the screen, and lets the viewer read from it. |
 | `LockedStore.kt` | Its files and index, and what happens to them when moving is cut off at any point. |
 | `Seal.kt`, `LockedKeys.kt` | The encryption, the wrapped key, and the waits after wrong PINs. |
+| `Owner.kt`, `tools/unlock.html` | The owner's help with a forgotten PIN: the app's side with the public key, and the owner's page with the private one. |
 
 ### The locked album
 
-Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. Copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over. There is no way back from a forgotten PIN.
+Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. Copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over.
+
+### A forgotten PIN
+
+The owner of the app can help to open a locked album once. The app holds only the owner's public key.
+
+1. The album keeps a second copy of its key. It is wrapped with a secret that only the owner's private key can work out again, together with the key in the phone's secure hardware.
+2. "Forgot your PIN?" makes a request, which the user sends to the owner in any chat. The app itself has no internet.
+3. The owner pastes it into `tools/unlock.html` and sends back the code. The code fits only that request on that phone. Setting the new PIN uses it up, and remembering the old PIN cancels the request.
+
+The owner can't see any photo this way: what the request holds is useless without the phone. The other side of it is that whoever has the unlocked phone in hand can send a request, so the owner has to make sure who is asking.
+
+The public key is `Owner.KEY`. While it is empty, the app offers no help and says that a forgotten PIN can't be reset. Albums from before get the help the next time they are opened. After a change of the key, an album can't be helped until it was opened once more, so better never change it. `node tools/unlock.test.mjs` checks the page's calculations.
 
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.
 
