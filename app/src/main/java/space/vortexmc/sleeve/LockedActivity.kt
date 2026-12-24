@@ -13,6 +13,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
@@ -93,7 +94,91 @@ class LockedActivity : GridScreen() {
         gate.visibility = View.GONE
         gate.rest("", "")
         fill()
-        if (Locked.newHelp) notice("If you forget your ${name()}, the owner of this app can now help", "More") { explainHelp() }
+        when {
+            wantKeep -> { wantKeep = false; if (!Locked.kept) explainKeep() }
+            Locked.newHelp -> notice("If you forget your ${name()}, the owner of this app can now help", "More") { explainHelp() }
+            !Locked.kept && !Locked.place.offered() -> notice("Removing Sleeve would delete these", "Keep them") { explainKeep() }
+        }
+    }
+
+    // Staying after reinstalling
+
+    private var wantKeep = false
+    /** Sent to Android's settings to find an album from before. */
+    private var seeking = false
+
+    private fun askAccess() {
+        val to = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+        try { startActivity(to) } catch (e: Exception) { notice("Open Android's settings, find \"All files access\" and turn it on for Sleeve") }
+    }
+
+    /** "I had a locked album before", on a new install. */
+    private fun seek() {
+        if (!Locked.allowed()) { seeking = true; return askAccess() }
+        seeking = false
+        if (Locked.ready) enter() else notice("No locked album was found in ${LockedPlace.FOLDER}")
+    }
+
+    private fun explainKeep() = Sheet(this, "Keep after reinstalling").apply {
+        say("Removing Sleeve normally deletes the locked photos. With this on, they stay on the phone in ${LockedPlace.FOLDER}, still encrypted. After installing again, open Locked, tap \"I had a locked album before\" and enter your ${name()}.")
+        say("The cost: whoever copies that folder can try ${name()}s on a computer. A 6-digit PIN can be guessed that way in hours or days. A password of a few random words is far safer. A file manager can also delete the folder, and the photos with it.")
+        if (!Locked.allowed()) say("Android will ask you to turn on \"All files access\" for Sleeve.")
+        item("Keep them", R.drawable.ic_lock) { keep() }
+        if (!Locked.keys.words) item("Choose a password first", R.drawable.ic_edit, "Safer than a PIN") { change() }
+    }.show()
+
+    private fun keep() {
+        if (!Locked.allowed()) { wantKeep = true; return askAccess() }
+        val back = { step = null; pages[0].visibility = View.VISIBLE; gate.visibility = View.GONE }
+        close()
+        step = back
+        val words = Locked.keys.words
+        gate.ask("Locked", "Enter your ${name()} to keep these.", words, emptyList()) { pin ->
+            if (!LockedKeys.longEnough(pin.size, words)) {
+                pin.fill('\u0000'); back()
+                return@ask notice(if (words) "Change to a password of 8 characters or more first" else "Change to a PIN of 6 digits or more first", "Change") { change() }
+            }
+            gate.enable(false); gate.say("Checking")
+            Locked.prepareKeep(pin) { r ->
+                if (isDestroyed || !Locked.open) return@prepareKeep
+                when (r) {
+                    Locked.Keep.READY -> { back(); relocate(true) }
+                    Locked.Keep.WRONG -> { gate.enable(true); gate.fail("That's not it. Try again.") }
+                    Locked.Keep.WAIT -> { back(); notice("Too many wrong tries. Try again later.") }
+                    Locked.Keep.OTHER -> { back(); notice("There is another locked album from before on this phone. See Options.") }
+                    Locked.Keep.BROKEN -> { back(); notice("That didn't work. Nothing was moved.") }
+                }
+            }
+        }
+    }
+
+    private fun relocate(keep: Boolean) {
+        val need = Locked.place.size(keep)
+        if (keep && Locked.place.free() < need + SPARE) return notice("Not enough free space. This needs ${bytes(need + SPARE)} for a moment.")
+        work(if (keep) "Keeping your album" else "Moving back into Sleeve", need, { _, tick -> Locked.relocate(keep, tick) }) { (store, moved) ->
+            Locked.replace(store)
+            if (Locked.open) notice(when {
+                !moved -> "That didn't finish. Your photos are where they were."
+                keep -> "These now stay if Sleeve is removed"
+                else -> "Removing Sleeve deletes these again"
+            })
+        }
+    }
+
+    private fun explainKept() = Sheet(this, "Stays after reinstalling").apply {
+        say("The encrypted files are in ${LockedPlace.FOLDER}. Don't delete that folder: the photos are only there.")
+        item("Keep inside Sleeve again", R.drawable.ic_hide, "Safer, but removing Sleeve deletes them") { relocate(false) }
+    }.show()
+
+    private fun openOlder() {
+        if (Locked.items.isNotEmpty()) return notice("Move these photos out first. Then the older album can be opened.")
+        ask("Open the album from before?", "This empty one is replaced by it. Enter the older album's PIN or password.", "Open") {
+            Locked.lock()
+            Locked.worker.execute {
+                try { Locked.place.dropHome() } catch (e: Exception) { Locked.warn("Making way for the older album failed", e) }
+                runOnUiThread { if (!isDestroyed) enter() }
+            }
+        }
     }
 
     private fun fill() {
@@ -125,12 +210,12 @@ class LockedActivity : GridScreen() {
         step = null
         gate.explain("Locked", listOf(
             R.drawable.ic_hide to "Photos you move here leave the gallery. Other apps can't see them.",
-            R.drawable.ic_lock to "They are kept only inside this app on this phone. They are not in any backup.",
+            R.drawable.ic_lock to "They are kept only inside this app on this phone, not in any backup. You can choose later to keep them after reinstalling.",
         ) + (if (LockedKeys.owner == null) listOf(R.drawable.ic_trash to "If this app is deleted with its data, or you forget the PIN, they are gone. Nobody can bring them back.")
         else listOf(
             R.drawable.ic_trash to "If this app is deleted with its data, they are gone. Nobody can bring them back.",
             R.drawable.ic_unlock to "If you forget the PIN, the owner of this app can help you unlock the album. They can't see your photos.",
-        )), "Choose a PIN") { choose(false, ::introduce, ::create) }
+        )), "Choose a PIN", listOf("I had a locked album before" to ::seek)) { choose(false, ::introduce, ::create) }
     }
 
     private fun create(pin: CharArray, letters: Boolean) {
@@ -147,6 +232,10 @@ class LockedActivity : GridScreen() {
         step = back
         gate.ask(if (letters) "Choose a password" else "Choose a PIN", if (letters) "At least 4 characters. Longer is safer." else "At least 4 digits. 6 or more is safer.", letters,
             listOf((if (letters) "Use a PIN" else "Use a password") to { choose(!letters, back, null, then) })) { first ->
+            if (Locked.kept && !LockedKeys.longEnough(first.size, letters)) {
+                first.fill('\u0000')
+                return@ask choose(letters, back, "This album stays after reinstalling, so use at least ${if (letters) "8 characters" else "6 digits"}.", then)
+            }
             step = { first.fill('\u0000'); choose(letters, back, null, then) }
             gate.ask("Type it again", if (LockedKeys.owner == null) "Make sure you'll remember it. It can't be reset." else "Make sure you'll remember it.", letters, emptyList()) { again ->
                 val same = first.contentEquals(again)
@@ -165,6 +254,15 @@ class LockedActivity : GridScreen() {
 
     private fun enter(message: String? = null) {
         step = null
+        when (Locked.place.at()) {
+            LockedPlace.At.BLOCKED -> return gate.explain("Locked", listOf(
+                R.drawable.ic_lock to "Your locked photos are in ${LockedPlace.FOLDER}. Sleeve needs \"All files access\" to open them.",
+            ), "Allow access") { askAccess() }
+            LockedPlace.At.GONE -> return gate.explain("Locked", listOf(
+                R.drawable.ic_trash to "The folder ${LockedPlace.FOLDER} is gone, and the locked photos were in it. If you moved it, put it back and open Locked again.",
+            ), "Start a new album") { Locked.place.forget(); introduce() }
+            else -> {}
+        }
         prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.items.size == 1) "this" else "these"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
         offer = Locked.keys.touch
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) offerTouch()
@@ -173,7 +271,15 @@ class LockedActivity : GridScreen() {
     /** Asking for a finger right away only works while this screen is in front. */
     private var offer = false
     private fun offerTouch() { if (offer) { offer = false; touch() } }
-    override fun onResume() { super.onResume(); offerTouch() }
+    override fun onResume() {
+        super.onResume()
+        offerTouch()
+        if (Locked.open || !::gate.isInitialized) return
+        if (seeking && Locked.allowed()) seek()
+        else if (blocked && Locked.place.at() != LockedPlace.At.BLOCKED) enter()
+        blocked = Locked.place.at() == LockedPlace.At.BLOCKED
+    }
+    private var blocked = false
 
     /** Asks for the PIN until it is right. */
     private fun prove(text: String, touch: Boolean, check: (CharArray, (Locked.Answer) -> Unit) -> Unit, then: () -> Unit) {
@@ -221,7 +327,7 @@ class LockedActivity : GridScreen() {
     /** The same, for someone who hasn't forgotten anything. */
     private fun explainHelp() = Sheet(this, "If you forget your ${name()}").apply {
         say("The owner of this app can help you unlock this album. Tap \"Forgot your ${name()}?\" where you enter it, and send them a request. They send you a code that works once, only on this phone. They can't see your photos.")
-        say("If the app is deleted with its data, nobody can bring the photos back.")
+        say(if (Locked.kept) "This album stays when Sleeve is removed. The owner can still help afterwards." else "If the app is deleted with its data, nobody can bring the photos back.")
         item("Find the owner on GitHub", R.drawable.ic_note, Owner.PAGE.substringAfter("//")) { contact() }
     }.show()
 
@@ -303,6 +409,9 @@ class LockedActivity : GridScreen() {
                 prompt("Turn on unlocking", "Cancel", Locked.keys.newTouchCipher()) { c -> Locked.change({ k, r -> k.addTouch(r, c) }) { ok -> notice(if (ok) "Turned on" else "That didn't work") } }
             } catch (e: Exception) { Locked.warn("Making the fingerprint key failed", e); notice("Add a fingerprint or face in the phone's settings first") }
         }
+        if (Locked.kept) s.item("Stays after reinstalling", R.drawable.ic_info) { explainKept() }
+        else s.item("Keep after reinstalling", R.drawable.ic_info, "The locked photos stay if Sleeve is removed") { explainKeep() }
+        if (!Locked.kept && Locked.allowed() && Locked.place.other(Locked.keys.album)) s.item("Open the album from before", R.drawable.ic_albums) { openOlder() }
         if (Locked.keys.helped) s.item("If you forget your ${name()}", R.drawable.ic_info) { explainHelp() }
         s.show()
     }

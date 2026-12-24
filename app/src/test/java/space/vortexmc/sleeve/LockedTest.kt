@@ -27,12 +27,15 @@ import javax.crypto.spec.SecretKeySpec
 class TestPhone(private var secret: ByteArray? = null) : PhoneKeys {
     var broken = false
     private var touch = ByteArray(32)
+    private var touched = false
     override fun make() { secret = random(32) }
+    override fun has() = secret != null
+    override fun hasTouch() = touched
     override fun mix(data: ByteArray): ByteArray { if (broken) throw IOException("No answer"); return hmac(secret!!, data) }
     override fun touch(iv: ByteArray?): Cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-        if (iv == null) { touch = random(32); init(Cipher.ENCRYPT_MODE, SecretKeySpec(touch, "AES")) } else init(Cipher.DECRYPT_MODE, SecretKeySpec(touch, "AES"), GCMParameterSpec(128, iv))
+        if (iv == null) { touched = true; touch = random(32); init(Cipher.ENCRYPT_MODE, SecretKeySpec(touch, "AES")) } else init(Cipher.DECRYPT_MODE, SecretKeySpec(touch, "AES"), GCMParameterSpec(128, iv))
     }
-    override fun dropTouch() {}
+    override fun dropTouch() { touched = false }
 }
 
 /** Stands in for the phone's gallery. */

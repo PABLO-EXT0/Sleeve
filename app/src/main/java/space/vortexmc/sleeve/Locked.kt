@@ -9,6 +9,7 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -41,12 +42,18 @@ object Locked {
     private val main = Handler(Looper.getMainLooper())
     /** One thing at a time, in order. */
     val worker = Executors.newSingleThreadExecutor()
-    private val dir get() = File(app.filesDir, "locked")
+    private val home get() = File(app.filesDir, "locked")
+    /** Where an album is kept that stays after reinstalling. */
+    internal var away: File? = null
+    /** Android's "All files access", without which a new install can't see the files of the old one. */
+    internal var allowed: () -> Boolean = { try { Environment.isExternalStorageManager() } catch (e: Exception) { false } }
+    lateinit var place: LockedPlace; private set
+    private val dir get() = place.dir
     /** Copies made for sharing, readable by the app they were given to. */
     private val leaving get() = File(app.cacheDir, "leaving")
     internal var phone: PhoneKeys = RealKeys
     internal lateinit var gallery: Gallery
-    lateinit var keys: LockedKeys; private set
+    val keys get() = LockedKeys(dir, phone, home)
     private lateinit var tries: Tries
 
     private var root: Root? = null
@@ -54,7 +61,9 @@ object Locked {
     @Volatile private var known: Map<Long, Entry> = emptyMap()
     @Volatile var items: List<Media> = emptyList(); private set
     val open get() = store != null
-    val ready get() = keys.exist
+    val ready get() = place.at() != LockedPlace.At.HOME || keys.exist
+    /** True if the album stays when Sleeve is removed. */
+    val kept get() = place.at() != LockedPlace.At.HOME
 
     fun init(c: Context) {
         app = c
@@ -68,8 +77,9 @@ object Locked {
     }
 
     internal fun prepare() {
-        keys = LockedKeys(dir, phone)
-        tries = Tries(File(dir, "tries"), SystemClock::elapsedRealtime) { Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0) }
+        place = LockedPlace(home, away ?: File(Environment.getExternalStorageDirectory(), LockedPlace.FOLDER), allowed)
+        home.mkdirs()
+        tries = Tries(File(home, "tries"), SystemClock::elapsedRealtime) { Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0) }
     }
 
     /** Android's question about deleting originals is still open somewhere. Until it is answered, the locked copies of them have to stay. */
@@ -141,7 +151,7 @@ object Locked {
 
     private fun enter(r: Root, then: (Answer) -> Unit) {
         val s = LockedStore(dir, r, gallery)
-        val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
+        val ok = try { s.load(); place.settle(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
         if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
         val help = ok && try { keys.addHelp(r) } catch (e: Exception) { warn("Adding the owner's help failed", e); false }
         sweep()
@@ -152,6 +162,51 @@ object Locked {
             refresh(); Library.refreshSoon()
             then(Answer.OPEN)
         }
+    }
+
+    // Keeping it after reinstalling
+
+    enum class Keep { READY, WRONG, WAIT, BROKEN, OTHER }
+
+    /** The first step: checks the PIN, and lets the keys work without this phone. */
+    fun prepareKeep(pin: CharArray, then: (Keep) -> Unit) = worker.execute {
+        val copy = pin.copyOf()
+        val (a, r) = check(pin)
+        val result = try {
+            when {
+                r == null -> if (a == Answer.WAIT) Keep.WAIT else if (a == Answer.WRONG) Keep.WRONG else Keep.BROKEN
+                place.other(keys.albumOf(r)) -> Keep.OTHER
+                else -> { keys.freeFromPhone(r, copy); Keep.READY }
+            }
+        } catch (e: Exception) { warn("Preparing to keep failed", e); Keep.BROKEN } finally { copy.fill('\u0000'); r?.wipe() }
+        main.post { then(result) }
+    }
+
+    /**
+     * Moves the album's files out of the app, or back in. To be called on [worker]. Returns a freshly read store if the album
+     * is still open, and whether the move happened.
+     */
+    fun relocate(keep: Boolean, tick: (Int) -> Unit): Pair<LockedStore?, Boolean> {
+        val r = root ?: return null to false
+        val moved = try {
+            place.move(keep, tick)
+            if (!keep) try { keys.tieToPhone(r) } catch (e: Exception) { warn("Tying to the phone failed", e) }
+            true
+        } catch (e: Exception) {
+            warn("Moving the album failed", e)
+            if (keep && !kept) try { keys.tieToPhone(r) } catch (x: Exception) { warn("Tying to the phone failed", x) }
+            false
+        }
+        val s = try { LockedStore(dir, r, gallery).apply { load() } } catch (e: Exception) { warn("Reading the album failed", e); null }
+        return s to moved
+    }
+
+    /** After [relocate], on the main thread. */
+    fun replace(s: LockedStore?) {
+        if (!open) return
+        if (s == null) return lock()
+        store = s
+        refresh()
     }
 
     fun refresh() {

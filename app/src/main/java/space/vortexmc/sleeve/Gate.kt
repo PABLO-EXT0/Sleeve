@@ -175,14 +175,17 @@ class Gate(private val s: Screen, private val back: () -> Unit) : LinearLayout(s
         field.hint = if (code) "Code" else "Password"
         field.inputType = InputType.TYPE_CLASS_TEXT or if (code) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS else InputType.TYPE_TEXT_VARIATION_PASSWORD
         field.typeface = Fonts.sans // Android changes it together with the type.
-        for ((label, tap) in more) links.addView(s.text(label, 14f, s.colors.text, Fonts.bold).apply {
-            gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0); background = s.ripple(null, 24); isFocusable = true
-            setOnClickListener { tap() }
-        })
+        for ((label, tap) in more) link(label, tap)
     }
 
-    fun explain(name: String, lines: List<Pair<Int, String>>, button: String, then: () -> Unit) {
+    private fun link(label: String, tap: () -> Unit) = links.addView(s.text(label, 14f, s.colors.text, Fonts.bold).apply {
+        gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0); background = s.ripple(null, 24); isFocusable = true
+        setOnClickListener { tap() }
+    })
+
+    fun explain(name: String, lines: List<Pair<Int, String>>, button: String, more: List<Pair<String, () -> Unit>> = emptyList(), then: () -> Unit) {
         show(name, "", button = button)
+        for ((label, tap) in more) link(label, tap)
         message.visibility = GONE; list.visibility = VISIBLE; hollow.visibility = GONE
         begin = then
         for ((icon, line) in lines) points.addView(s.row(

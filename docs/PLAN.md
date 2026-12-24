@@ -1,6 +1,6 @@
 # Plan and status
 
-As of 24 December 2026, version 0.6.0. Keep this file up to date in the same pull request as the work.
+As of 24 December 2026, version 0.7.0. Keep this file up to date in the same pull request as the work.
 
 ## Where things stand
 
@@ -68,6 +68,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 
 The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.
 
+## The locked album after reinstalling
+
+The owner asked that locked photos, still encrypted, are there again after removing and installing the app. Built as a choice in the album's options; see the README for how it works and what it costs in safety.
+
 ## Later
 
 - **Send by hotspot**: sends one photo or everything selected through the owner's file transfer app, once that app is ready.
@@ -90,6 +94,7 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - Real HEIC, motion and HDR photos, in the editor and when removing the location.
 - The app list of One-tap send.
 - Fingerprint and face unlock.
+- Keeping the locked album after reinstalling, on a real phone: the "All files access" switch, moving a large album, removing Sleeve and finding the album again, and how long a PIN check takes there.
 - Sending an unlock request through a real chat app, and pasting the code.
 - Pinching and dragging in a collage.
 - Joining real screenshots from the apps the owner uses, above all chats with a picture behind them.
