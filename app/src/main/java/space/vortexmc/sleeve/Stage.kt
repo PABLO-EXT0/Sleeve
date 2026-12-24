@@ -23,6 +23,8 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
     private var free = false
     private var x0 = 0f
     private var y0 = 0f
+    /** Where the finger came down. */
+    private var downY = 0f
     private var midX = 0f
     private var midY = 0f
     private var span = 0f
@@ -45,7 +47,7 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
         if (action == MotionEvent.ACTION_DOWN) {
             v.filing.hurry()
             speed?.recycle(); speed = VelocityTracker.obtain()
-            x0 = e.x; y0 = e.y
+            x0 = e.x; y0 = e.y; downY = e.y
             free = !v.onBars(e.x, e.y) && v.pager.scrollState == ViewPager2.SCROLL_STATE_IDLE
             hold = if (free && !p.flying) Hold.NOTHING else Hold.OTHERS
             tapping = free && !p.onPlay(e.x, e.y)
@@ -62,7 +64,7 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
             Hold.LIFT -> if (end) {
                 speed?.computeCurrentVelocity(1000)
                 hold = Hold.OTHERS; free = false
-                v.filing.drop(e.x, e.y, speed?.yVelocity ?: 0f, action == MotionEvent.ACTION_UP)
+                v.filing.drop(e.x, e.y, downY - e.y > 40 * v.density && (speed?.yVelocity ?: 0f) < -700 * v.density, action == MotionEvent.ACTION_UP)
             } else v.filing.move(e.x, e.y)
             Hold.PHOTO -> if (end) {
                 speed?.computeCurrentVelocity(1000, 8000 * v.density)
@@ -101,7 +103,7 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
     private fun overTray(e: MotionEvent): Boolean {
         val action = e.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
-            hold = Hold.NOTHING; free = false; x0 = e.x; y0 = e.y; onTray = v.filing.tray.covers(e.y)
+            hold = Hold.NOTHING; free = false; x0 = e.x; y0 = e.y; downY = e.y; onTray = v.filing.tray.covers(e.y)
             speed?.recycle(); speed = VelocityTracker.obtain()
         }
         if (onTray) return super.dispatchTouchEvent(e)

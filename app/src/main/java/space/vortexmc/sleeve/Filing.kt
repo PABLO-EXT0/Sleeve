@@ -106,11 +106,10 @@ class Filing(private val v: ViewerActivity) {
         pager.scaleX = size; pager.scaleY = size; pager.rotation = turn
     }
 
-    /** [vy] is how fast the finger was, down being positive. */
-    fun drop(x: Float, y: Float, vy: Float, up: Boolean) {
+    /** The finger is gone. [fast] is a quick swipe up, and [up] is false if the system took the touch away. */
+    fun drop(x: Float, y: Float, fast: Boolean, up: Boolean) {
         if (state != State.HELD) return
         val i = tray.aimed
-        val fast = vy < -700 * v.density && far > 16 * v.density
         when {
             up && i >= 0 -> choose(i)
             up && (fast || tray.up && tray.empty) -> rest()
