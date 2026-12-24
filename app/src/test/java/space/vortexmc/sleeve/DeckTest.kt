@@ -50,7 +50,7 @@ class DeckTest {
     }
 
     /** Stands in for the phone's media store. */
-    class Store : ContentProvider() {
+    open class Store : ContentProvider() {
         var items: List<Media> = emptyList()
         override fun onCreate() = true
         override fun query(uri: Uri, cols: Array<String>?, args: Bundle?, cancel: CancellationSignal?): Cursor {

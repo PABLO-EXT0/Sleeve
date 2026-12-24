@@ -2,11 +2,13 @@ package space.vortexmc.sleeve
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -32,12 +34,12 @@ class Actions(private val s: Screen) {
     private val resolver get() = s.applicationContext.contentResolver
 
     /** Android limits how many files one request can hold, so big selections go through in parts. */
-    private fun request(uris: List<Uri>, make: (List<Uri>) -> PendingIntent, done: (List<Uri>) -> Unit) {
+    private fun request(uris: List<Uri>, make: (List<Uri>) -> PendingIntent, refused: () -> Unit = {}, done: (List<Uri>) -> Unit) {
         val parts = uris.chunked(1000)
         val granted = ArrayList<Uri>()
         fun next(i: Int) {
             if (i == parts.size) { if (granted.isNotEmpty()) done(granted); return }
-            pending = { ok -> if (ok) { granted += parts[i]; next(i + 1) } else if (granted.isNotEmpty()) done(granted) }
+            pending = { ok -> if (ok) { granted += parts[i]; next(i + 1) } else if (granted.isNotEmpty()) done(granted) else refused() }
             try {
                 launcher.launch(IntentSenderRequest.Builder(make(parts[i]).intentSender).build())
             } catch (e: Exception) {
@@ -45,13 +47,14 @@ class Actions(private val s: Screen) {
                 pending = null
                 s.notice("Android refused this change")
                 Library.refreshSoon()
+                refused()
             }
         }
         next(0)
     }
 
-    fun write(items: List<Media>, then: (List<Media>) -> Unit) =
-        request(items.map { it.uri }, { MediaStore.createWriteRequest(resolver, it) }) { ok ->
+    fun write(items: List<Media>, refused: () -> Unit = {}, then: (List<Media>) -> Unit) =
+        request(items.map { it.uri }, { MediaStore.createWriteRequest(resolver, it) }, refused) { ok ->
             val set = ok.toSet(); then(items.filter { it.uri in set })
         }
 
@@ -103,46 +106,93 @@ class Actions(private val s: Screen) {
         sheet.show()
     }
 
-    /** Android only lets apps put photos and videos inside these folders. */
-    private fun allowed(path: String) = path.startsWith("DCIM/") || path.startsWith("Pictures/")
-
     /** The camera and the screenshot tool would just make their folder again, so those keep their names. */
     fun canRename(a: Album) = allowed(a.path) && a.path != "DCIM/Camera/" && !a.items[0].screenshot
 
     fun renameAlbum(a: Album) = s.askName("Rename album", a.name, "Rename") { name ->
         val parent = a.path.trimEnd('/').substringBeforeLast('/')
-        if (name != a.name) put(a.items, "$parent/$name/", a.volume, true, {})
+        if (name != a.name) send(a.items, "$parent/$name/", a.volume, true, { Slot.renamed(a.path, "$parent/$name/") }, undone = { Slot.renamed("$parent/$name/", a.path) })
     }
 
-    fun put(items: List<Media>, path: String, volume: String, move: Boolean, done: () -> Unit) {
+    fun put(items: List<Media>, path: String, volume: String, move: Boolean, done: () -> Unit) = send(items, path, volume, move, done)
+
+    /**
+     * [done] runs once Android allows it, or [refused] if it doesn't. [ended] tells how many it worked for, and [undone] that the user
+     * has taken a move back.
+     */
+    fun send(
+        items: List<Media>, path: String, volume: String, move: Boolean, done: () -> Unit,
+        refused: () -> Unit = {}, ended: (Int) -> Unit = {}, undone: () -> Unit = {},
+    ) {
         val work = { list: List<Media> ->
             done()
-            s.notice(if (move) "Moving ${count(list.size)}" else "Copying ${count(list.size)}")
+            // Most moves are over before this could be read.
+            val slow = Runnable { if (!s.isDestroyed) s.notice(if (move) "Moving ${count(list.size)}" else "Copying ${count(list.size)}") }
+            main.postDelayed(slow, 400)
             worker.execute {
-                var ok = 0
-                for (m in list) if (if (move) moveOne(m, path, volume) else copyOne(m, path, volume) != null) ok++
+                val made = ArrayList<Pair<Media, Uri>>()
+                for (m in list) (if (move) moveOne(m, path, volume, list.size == 1) else copyOne(m, path, volume))?.let { made += m to it }
                 val name = path.trimEnd('/').substringAfterLast('/')
                 main.post {
+                    main.removeCallbacks(slow)
                     Library.refreshSoon()
+                    ended(made.size)
+                    if (s.isDestroyed) return@post
                     val verb = if (move) "Moved" else "Copied"
-                    if (!s.isDestroyed) s.notice(if (ok == list.size) "$verb ${count(ok)} to $name" else "$verb $ok of ${list.size} to $name. The rest stayed where they were.")
+                    val said = when {
+                        made.size == list.size -> if (made.size == 1) "$verb to $name" else "$verb ${count(made.size)} to $name"
+                        list.size == 1 -> if (move) "Couldn't move it to $name" else "Couldn't copy it to $name"
+                        else -> "$verb ${made.size} of ${list.size} to $name. The rest stayed where they were."
+                    }
+                    if (move && made.isNotEmpty() && made.all { (m, at) -> at != m.uri || allowed(m.path) }) s.notice(said, "Undo") { takeBack(made, undone) }
+                    else s.notice(said)
                 }
             }
             Unit
         }
-        if (move) write(items, work) else work(items)
+        if (move) write(items, refused, work) else work(items)
     }
 
-    private fun moveOne(m: Media, path: String, volume: String): Boolean {
-        if (m.path == path && m.volume == volume) return true
-        if (m.volume == volume) try {
-            if (resolver.update(m.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null, null) == 1) return true
+    /** Usually Android still allows changes to files that were just moved. If not, it asks again. */
+    private fun takeBack(moved: List<Pair<Media, Uri>>, undone: () -> Unit, asked: Boolean = false) {
+        worker.execute {
+            val left = moved.filterNot { (m, at) -> backOne(m, at) }
+            main.post {
+                Library.refreshSoon()
+                if (left.size < moved.size) undone()
+                if (left.isEmpty() || s.isDestroyed) return@post
+                if (asked) s.notice("Couldn't move ${count(left.size)} back")
+                else write(left.map { it.first }) { ok -> takeBack(left.filter { it.first in ok }, undone, true) }
+            }
+        }
+    }
+
+    private fun backOne(m: Media, at: Uri): Boolean = try {
+        if (at == m.uri) resolver.update(m.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, m.path); put(MediaColumns.DISPLAY_NAME, m.name) }, null, null) == 1
+        else if (resolver.update(m.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 0) }, Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }) == 1) {
+            Notes.hand(ContentUris.parseId(at), m.id)
+            resolver.delete(at, null, null)
+            true
+        } else false
+    } catch (e: Exception) { Log.i("Sleeve", "Moving back failed: ${e.message}"); false }
+
+    /**
+     * Returns the moved file, which is a new one if it had to be copied. Android can't move a file back into a folder that isn't
+     * [allowed], so [careful] copies it from there, and going back only takes the original out of the trash.
+     */
+    private fun moveOne(m: Media, path: String, volume: String, careful: Boolean): Uri? {
+        if (m.path == path && m.volume == volume) return m.uri
+        if (m.volume == volume && (!careful || allowed(m.path) || m.size > 200_000_000)) try {
+            if (resolver.update(m.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null, null) == 1) return m.uri
         } catch (e: Exception) { Log.i("Sleeve", "Direct move failed, copying instead: ${e.message}") }
-        // Another storage volume: copy, and only once the copy is complete, put the original in the trash.
-        val copy = copyOne(m, path, volume) ?: return false
+        // The original only goes to the trash once the copy is complete.
+        val copy = copyOne(m, path, volume) ?: return null
         return try {
-            resolver.update(m.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null, null) == 1
-        } catch (e: Exception) { resolver.delete(copy, null, null); false }
+            check(resolver.update(m.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null, null) == 1)
+            Notes.hand(m.id, ContentUris.parseId(copy))
+            if (m.favorite) try { resolver.update(copy, ContentValues().apply { put(MediaColumns.IS_FAVORITE, 1) }, null, null) } catch (e: Exception) { Log.i("Sleeve", "Couldn't keep the heart: ${e.message}") }
+            copy
+        } catch (e: Exception) { resolver.delete(copy, null, null); null }
     }
 
     private fun copyOne(m: Media, path: String, volume: String): Uri? {
@@ -235,6 +285,8 @@ class Actions(private val s: Screen) {
         var unsaid: ((Screen) -> Unit)? = null
         private val worker = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
+        /** Android only lets apps put photos and videos inside these folders. */
+        fun allowed(path: String) = path.startsWith("DCIM/") || path.startsWith("Pictures/")
         fun count(n: Int) = if (n == 1) "1 item" else "$n items"
     }
 }
