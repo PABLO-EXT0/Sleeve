@@ -24,7 +24,7 @@ object OneTap : Act("send", "One-tap send", R.drawable.ic_send, run = { s, l, _ 
     override fun dress(s: Screen, button: View) {
         button as ViewGroup
         val icon = button.getChildAt(0) as ImageView
-        (button.getChildAt(1) as TextView).text = label
+        (button.getChildAt(1) as TextView).text = Prefs.sendTo?.second ?: "Send"
         button.contentDescription = Prefs.sendTo?.let { "Send to ${it.second}" } ?: label
         Prefs.sendTo?.first?.let { app ->
             if (face?.first != app) face = try { app to s.packageManager.getActivityIcon(ComponentName.unflattenFromString(app)!!) } catch (e: PackageManager.NameNotFoundException) { null }
@@ -46,7 +46,11 @@ object OneTap : Act("send", "One-tap send", R.drawable.ic_send, run = { s, l, _ 
             val sheet = Sheet(s, "Send to")
             for (a in all) {
                 val app = ComponentName(a.info.packageName, a.info.name).flattenToString()
-                sheet.item(a.name, icon, if (a.name == a.owner) null else a.owner, Prefs.sendTo?.first == app) { Prefs.sendTo = app to a.name; then() }
+                sheet.item(a.name, icon, if (a.name == a.owner) null else a.owner, Prefs.sendTo?.first == app) {
+                    // Choosing an app says it will be used, so its button goes where one tap reaches it.
+                    if (Prefs.sendTo == null && key !in Prefs.bar) Prefs.bar += key
+                    Prefs.sendTo = app to a.name; then()
+                }
                 val row = sheet.list.getChildAt(sheet.list.childCount - 1) as ViewGroup
                 (row.getChildAt(0) as ImageView).apply {
                     imageTintList = null as ColorStateList?; setImageDrawable(a.icon)

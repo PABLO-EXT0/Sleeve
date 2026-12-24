@@ -26,6 +26,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        Deck.load()
         Library.init(this)
         Edits.init(this)
         Sharing.tidy(this)
@@ -53,8 +54,14 @@ object Prefs {
         set(v) = p.edit().putString("look", v).apply()
     /** Keys of the actions on the bar under a photo. */
     var bar: List<String>
-        get() = p.getString("bar", null)?.split(' ') ?: listOf("share", "favorite", "edit", "delete")
-        set(v) = p.edit().putString("bar", v.joinToString(" ")).apply()
+        get() = p.getString("bar", null)?.split(' ') ?: BAR
+        set(v) = p.edit().putString("bar", v.joinToString(" ").takeIf { v != BAR }).apply()
+    val BAR = listOf("share", "favorite", "edit", "delete")
+    /** The card colours. What can't be read is left out, and the original ones step in when too few are left. */
+    var cards: List<Int>
+        get() = p.getString("cards", null)?.split(' ')?.mapNotNull { c -> c.toIntOrNull(16)?.takeIf { it in 0..0xFFFFFF }?.or(0xFF shl 24) }
+            ?.take(Deck.MOST)?.takeIf { it.size >= Deck.LEAST } ?: Deck.original
+        set(v) = p.edit().putString("cards", v.joinToString(" ") { String.format(Locale.ROOT, "%06X", it and 0xFFFFFF) }.takeIf { v != Deck.original }).apply()
     var columns: Int
         get() = p.getInt("columns", 3).let { n -> MediaGrid.STEPS.minBy { kotlin.math.abs(it - n) } }
         set(v) = p.edit().putInt("columns", v).apply()
@@ -103,6 +110,10 @@ object Prefs {
 
     fun cover(album: Long) = p.getLong("cover:$album", -1)
     fun cover(album: Long, media: Long) = p.edit().putLong("cover:$album", media).apply()
+
+    /** The colour of one album's card, or null when it takes its turn like the others. */
+    fun card(album: Long): Int? = if (p.contains("card:$album")) p.getInt("card:$album", 0) else null
+    fun card(album: Long, color: Int?) = p.edit().run { if (color == null) remove("card:$album") else putInt("card:$album", color) }.apply()
 }
 
 /** Everything the phone's media store knows about, newest first, kept up to date while the app is open. */

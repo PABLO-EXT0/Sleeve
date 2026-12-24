@@ -232,10 +232,10 @@ private class Pile(s: Screen) : View(s) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { setShadowLayer(dp(16).toFloat(), 0f, 0f, 0x59000000) }
     override fun onDraw(c: Canvas) {
         val side = dp(10).toFloat(); val round = dp(32).toFloat()
-        Deck.cards.forEachIndexed { i, (back, _) ->
+        for (i in 0 until 5) {
             c.save()
             c.translate(0f, height * (0.02f + 0.17f * i)); c.rotate((if (i % 2 == 0) -1.6f else 1.6f) * i, width / 2f, 0f)
-            paint.color = back
+            paint.color = Deck.cards[i % Deck.cards.size].first
             c.drawRoundRect(side, 0f, width - side, height * 0.27f, round, round, paint)
             c.restore()
         }
@@ -498,6 +498,8 @@ fun Screen.albumMenu(a: Album) {
     val hidden = Prefs.has("hidden", a.id)
     s.item(if (pinned) "Unpin" else "Pin to top", R.drawable.ic_pin) { flip("pinned") }
     if (actions.canRename(a)) s.item("Rename", R.drawable.ic_edit) { actions.renameAlbum(a) }
+    s.item("Change cover", R.drawable.ic_albums) { changeCover(a) }
+    s.item("Card color", R.drawable.ic_color) { cardColor(a) }
     if (!hidden && !a.items[0].screenshot) Prefs.has("quiet", a.id).let { quiet ->
         s.item(if (quiet) "Show in Photos" else "Keep out of Photos", R.drawable.ic_photos, if (quiet) null else "It stays in Albums") { flip("quiet") }
     }

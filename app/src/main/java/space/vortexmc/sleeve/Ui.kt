@@ -37,15 +37,6 @@ val Context.density get() = resources.displayMetrics.density
 fun Context.dp(v: Int) = (v * density + 0.5f).toInt()
 fun View.dp(v: Int) = context.dp(v)
 
-/** The Deck look: one warm dark ground, cream bars, and a coloured card for every day. It is the same in light and dark mode. */
-object Deck {
-    /** Card colour and the colour of text on it. Cards take them in turn. */
-    val cards = listOf(
-        0xFF0F6F6C.toInt() to 0xFFF2FFF8.toInt(), 0xFFF7E0B5.toInt() to 0xFF1D1710.toInt(), 0xFF2A44D8.toInt() to 0xFFFFF5E0.toInt(),
-        0xFFFF9FB9.toInt() to 0xFF2B0F1B.toInt(), 0xFFF5B52C.toInt() to 0xFF1A1206.toInt(),
-    )
-}
-
 class Colors(black: Boolean = false) {
     val dark = true
     val back = if (black) Color.BLACK else 0xFF161210.toInt()
