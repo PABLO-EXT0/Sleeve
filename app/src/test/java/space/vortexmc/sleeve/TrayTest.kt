@@ -139,7 +139,7 @@ class TrayTest {
         assertTrue(moved(m.uri, "Pictures/Paper and receipts/"))
         assertEquals("Moved to Paper and receipts", says())
         pass(500); shot("next")
-        atRest(); assertEquals(photos[3], a.now()); assertEquals("Full size", stage.width - 28 * d, a.page()!!.run { seen.width() * scaleX }, 2f)
+        atRest(); assertEquals(photos[3], a.now()); assertEquals("Full size", stage.width.toFloat(), a.page()!!.run { seen.width() * scaleX }, 2f)
         Shots.tap(a, "Undo"); Shots.settle(3); pass(500)
         assertTrue(moved(m.uri, "DCIM/Camera/")); assertEquals(m.name, store.moves.last().second.getAsString("_display_name"))
         assertEquals(m.id, a.now()!!.id); assertEquals("No second question", 1, store.asked.size)

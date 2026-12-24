@@ -38,15 +38,15 @@ import androidx.viewpager2.widget.ViewPager2
 import kotlin.math.abs
 
 /**
- * Photos and videos one at a time, as a deck of cards. Swiping throws the card away, pulling down puts it back in the grid, pulling up
- * puts it in an album. Focus is the same photo alone on black.
+ * Photos and videos one at a time, each alone on black, with the bars above and below it. A tap hides the bars (Focus) and gives the photo
+ * the whole screen, and another tap brings them back. Pulling down puts it back in the grid, pulling up puts it in an album.
  */
 @SuppressLint("NotifyDataSetChanged", "SetTextI18n")
 class ViewerActivity : Screen() {
     lateinit var pager: ViewPager2; private set
     lateinit var playback: Playback; private set
     lateinit var filing: Filing; private set
-    /** 0 for a card, 1 for Focus, and in between on the way. */
+    /** 0 with the bars around the photo, 1 for Focus, and in between on the way. */
     var focus = 0f; private set
     /** The photo is on its way back to the grid. */
     var leaving = false; private set
@@ -60,7 +60,6 @@ class ViewerActivity : Screen() {
     private lateinit var info: View
     private lateinit var date: TextView
     private lateinit var place: TextView
-    private lateinit var focusButton: LinearLayout
     private lateinit var strip: Strip
     private lateinit var note: LinearLayout
     private lateinit var tools: LinearLayout
@@ -72,12 +71,13 @@ class ViewerActivity : Screen() {
     private var made = -1L
     private var tile: ((Long) -> Spot?)? = null
     private var focused = false
+    private var moving: Animator? = null
     private var shown = true
     private var before = true
     private var zoomed = false
     private var dropping = false
     private var ground = 0f; set(x) { field = x; paint() }
-    /** How visible the other cards are. */
+    /** How visible the photos on either side are. */
     var others = 1f; set(x) { if (field != x) { field = x; poseAll() } }
     private val adapter = Adapter()
     private val refresh: () -> Unit = { update() }
@@ -175,14 +175,14 @@ class ViewerActivity : Screen() {
         val p = page()
         if (next.isEmpty() && !Library.loaded) return
         if (to < 0 && p != null && list.isNotEmpty() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            // It was deleted or moved. Its card drops away while the next one comes up.
+            // It was deleted or moved. It drops away while the next one comes in.
             dropping = true
             playback.stop()
             val by = if (at < list.size - 1) 1 else -1
             val other = pages().firstOrNull { it.media == list.getOrNull(at + by) }
             run(260, { dropping = false; p.alpha = 1f; replace(at) }) { t ->
                 p.translationY = t * dp(140); p.scaleX = 1 - t * 0.6f; p.scaleY = p.scaleX; p.alpha = 1 - t
-                other?.let { pose(it, by * (1 - t)) }
+                other?.let { it.translationX = side * by * (dp(24f) - t * (root.width + dp(24f))) }
             }
         } else replace(if (to < 0) at else to, next)
     }
@@ -225,38 +225,18 @@ class ViewerActivity : Screen() {
         for (d in intArrayOf(-2, 2)) list.getOrNull(pager.currentItem + d)?.let { if (it.id != -1L && Previews.peek(it) == null) Previews.load(this, it, it.uri) }
     }
 
-    // How the cards lie
+    // How the pages lie
 
+    /** Side by side with a little black between them, so nothing of the next photo shows until the finger brings it in. */
     private fun pose(p: Page, at: Float) {
         p.pos = at
-        val w = root.width.toFloat()
-        if (w == 0f) return
-        val side = if (pager.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
-        val flat = if (lively) focus else 1f
-        var x = 0f; var y = 0f; var k = 1f; var turn = 0f; var dim = 0f
-        if (at <= 0) { x = at * w * 0.25f; turn = at * 16 } else {
-            // The next card waits behind this one and peeks out below it.
-            val q = minOf(at, 1f)
-            val front = cards.findViewHolderForAdapterPosition(cards.getChildAdapterPosition(p) - 1)?.itemView as? Page
-            area((front ?: p).media, room)
-            val h = minOf(p.box.height(), room.height())
-            val foot = maxOf(room.centerY() + h / 2, front?.box?.bottom ?: 0f) + dp(12)
-            val small = 0.92f * h / p.box.height().coerceAtLeast(1f)
-            x = -at * w; k = 1 - (1 - small) * q
-            y = q * (foot - p.box.centerY() - p.box.height() * small / 2)
-            dim = 0.45f * q
-        }
-        p.pivotX = p.box.centerX(); p.pivotY = p.box.centerY()
-        p.translationX = side * (x + (at * dp(24) - x) * flat)
-        p.translationY = y * (1 - flat)
-        p.scaleX = 1 + (k - 1) * (1 - flat); p.scaleY = p.scaleX
-        p.rotation = side * turn * (1 - flat)
-        p.translationZ = -at
-        p.dim = dim * (1 - flat)
-        // The one after the next only comes up once the next leaves its place.
-        p.alpha = (if (p.media == now()) 1f else others) * mix((2 - at).coerceIn(0f, 1f), 1f, flat)
+        p.translationX = side * at * dp(24f)
+        p.translationY = 0f
+        p.scaleX = 1f; p.scaleY = 1f
+        p.alpha = if (p.media == now()) 1f else others
     }
 
+    private val side get() = if (pager.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
     private fun poseAll() = pages().forEach { pose(it, it.pos) }
     fun placeAll() = pages().forEach { it.place(); pose(it, it.pos) }
 
@@ -269,7 +249,7 @@ class ViewerActivity : Screen() {
     private val room = RectF()
     private var edge = IntArray(4)
 
-    /** Where a card may lie. Videos leave room for their controls, and photos with a note for that. */
+    /** Where a photo may lie between the bars. Videos leave room for their controls, and photos with a note for that. */
     fun area(m: Media?, out: RectF) = out.set(left, top, right, low - (if (m?.video == true) underControls else 0f) - if (m != null && Notes.has(m)) underNote else 0f)
 
     /** Places the bars. A phone on its side has the buttons at the right and the strip at the top, so the photo keeps the height. */
@@ -290,10 +270,10 @@ class ViewerActivity : Screen() {
             it.width = if (wide) -1 else 0; it.height = if (wide) 0 else dp(58); it.weight = 1f
         }
         fitLabels(tools, if (wide) column - dp(24) else (w - l - r - dp(36)) / maxOf(1, tools.childCount))
-        left = l + dp(14).toFloat(); right = w - r - dp(14f) - column
+        left = l.toFloat(); right = (w - r - column).toFloat()
         if (wide) {
             tools.at(Gravity.RIGHT or Gravity.CENTER_VERTICAL, column - dp(12), minOf(dp(58) * tools.childCount + dp(12), h - t - b - dp(16)), 0, t, r + dp(12), b)
-            strip.at(Gravity.TOP or Gravity.LEFT, w - l - r - column - dp(14 + 44 + 12 + 210 + 12 + 112 + 14), dp(56), l + dp(14 + 44 + 12 + 210 + 12), t + dp(6))
+            strip.at(Gravity.TOP or Gravity.LEFT, w - l - r - column - dp(14 + 44 + 12 + 210 + 12 + 14), dp(56), l + dp(14 + 44 + 12 + 210 + 12), t + dp(6))
             playback.bar.at(Gravity.BOTTOM or Gravity.LEFT, w - l - r - column - dp(28), dp(56), l + dp(14), 0, 0, b + dp(10))
             top = t + dp(68f); low = h - b - dp(14f)
         } else {
@@ -301,14 +281,15 @@ class ViewerActivity : Screen() {
             val under = foot + if (has) dp(78) else 0
             strip.at(Gravity.BOTTOM, -1, dp(56), l, 0, r, under)
             val controls = under + if (strip.visibility == View.GONE) 0 else dp(64)
-            playback.bar.at(Gravity.BOTTOM, -1, dp(56), l + dp(12), 0, r + dp(12), controls)
+            playback.bar.at(Gravity.BOTTOM, -1, dp(96), l + dp(12), 0, r + dp(12), controls)
             top = maxOf(dp(84f), t + dp(66f)); low = h - controls - dp(14f)
         }
-        underControls = dp(64f)
+        playback.arrange(wide)
+        underControls = dp(if (wide) 64f else 104f)
         // Two lines, or one on a phone on its side.
         words(note).maxLines = if (wide) 1 else 2
         underNote = dp(26f) + (if (wide) 18 else 36) * resources.displayMetrics.scaledDensity
-        note.at(Gravity.BOTTOM or Gravity.LEFT, -2, -2, left.toInt(), 0, w - right.toInt(), h - low.toInt() - dp(if (wide) 4 else 12))
+        note.at(Gravity.BOTTOM or Gravity.LEFT, -2, -2, left.toInt() + dp(14), 0, w - right.toInt() + dp(14), h - low.toInt() - dp(if (wide) 4 else 12))
         filing.arrange(w, h, l, t, r, b)
     }
 
@@ -327,19 +308,9 @@ class ViewerActivity : Screen() {
         }
         back = iconButton(R.drawable.ic_back, "Back") { leave() }.apply { background = ripple(colors.raised) }
         info = iconButton(R.drawable.ic_info, "Details") { details() }.apply { visibility = if (source == null) View.VISIBLE else View.GONE }
-        focusButton = row(ImageView(this).apply { setImageResource(R.drawable.ic_focus); imageTintList = ColorStateList.valueOf(colors.ink) }, text("Focus", 15f, colors.ink, Fonts.bold)).apply {
-            getChildAt(0).layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(7) }
-            background = ripple(colors.cream)
-            setPadding(dp(14), 0, dp(16), 0)
-            contentDescription = "Focus"; isFocusable = true
-            setOnClickListener { focus(!focused) }
-        }
-        val gap = View(this)
-        head = row(back, words, gap, info, focusButton).apply {
+        head = row(back, words, info).apply {
             back.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             words.layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12); marginEnd = dp(8) }
-            gap.layoutParams = LinearLayout.LayoutParams(0, 1, 0.001f)
-            focusButton.layoutParams = LinearLayout.LayoutParams(-2, dp(44))
         }
         strip = Strip(this).apply { if (source == null) visibility = View.GONE }
         note = row(ImageView(this).apply { setImageResource(R.drawable.ic_note); imageTintList = ColorStateList.valueOf(colors.mark) }, text("", 14f).apply { ellipsize = TextUtils.TruncateAt.END }).apply {
@@ -379,9 +350,9 @@ class ViewerActivity : Screen() {
     }
 
     /** Everything that comes and goes, apart from what this screen never shows. */
-    private val panels get() = listOf(back, words, info, focusButton, strip, playback.bar, note, tools).filter { it.visibility != View.GONE }
+    private val panels get() = listOf(back, words, info, strip, playback.bar, note, tools).filter { it.visibility != View.GONE }
 
-    private fun wants(x: View) = !leaving && !filing.on && shown && (x === focusButton || !focused) && (x !== playback.bar || now()?.video == true) &&
+    private fun wants(x: View) = !leaving && !filing.on && shown && (x !== playback.bar || now()?.video == true) &&
         (x !== note || now()?.let(Notes::has) == true)
 
     fun showBars() {
@@ -393,7 +364,7 @@ class ViewerActivity : Screen() {
         }
         WindowCompat.getInsetsController(window, root).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (leaving || shown && !focused) show(Type.systemBars()) else hide(Type.systemBars())
+            if (leaving || shown) show(Type.systemBars()) else hide(Type.systemBars())
         }
     }
 
@@ -407,7 +378,8 @@ class ViewerActivity : Screen() {
         return panels.any { wants(it) && hit(it) }
     }
 
-    fun tap() { shown = !shown; showBars() }
+    /** Into Focus and out again. On a zoomed photo only the bars come and go, so it stays where it is. */
+    fun tap() { if (page()?.zoomed == true) { shown = !shown; showBars() } else focus(shown) }
 
     fun doubleTap(x: Float, y: Float) { if (now()?.video == true) playback.doubleTap(x / root.width) else page()?.doubleTap(x, y) }
 
@@ -493,7 +465,7 @@ class ViewerActivity : Screen() {
 
     fun details() { now()?.let { showDetails(it, uri(it)) } }
 
-    // Moving between the grid, a card and Focus
+    // Moving between the grid, the photo and Focus
 
     /** [step] gets 0 to 1. [done] is skipped if the animation is cancelled. */
     fun run(ms: Long, done: () -> Unit = {}, step: (Float) -> Unit): ValueAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -508,7 +480,7 @@ class ViewerActivity : Screen() {
     }
 
     private fun paint(a: Float = ground) =
-        root.setBackgroundColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(colors.back, Color.BLACK, focus), (a * 255).toInt()))
+        root.setBackgroundColor(ColorUtils.setAlphaComponent(Color.BLACK, (a * 255).toInt()))
 
     private fun arrive() {
         val p = page()
@@ -528,21 +500,16 @@ class ViewerActivity : Screen() {
     private fun shrunk(r: RectF) = RectF(r).apply { inset(r.width() * 0.08f, r.height() * 0.08f) }
 
     private fun focus(on: Boolean) {
-        if (focused == on || leaving) return
-        focused = on; shown = true
-        val p = page()
-        zoomed = false
-        if (p?.zoomed == true) p.zoomTo(1f)
+        if (leaving) return
+        focused = on; shown = !on; zoomed = false
         val from = focus
         val to = if (on) 1f else 0f
-        (focusButton.getChildAt(0) as ImageView).setImageResource(if (on) R.drawable.ic_close else R.drawable.ic_focus)
-        (focusButton.getChildAt(1) as TextView).text = if (on) "Exit" else "Focus"
-        focusButton.contentDescription = if (on) "Exit" else "Focus"
-        run(320) { focus = from + (to - from) * it; paint(); placeAll() }
+        moving?.cancel()
+        moving = run(320) { focus = from + (to - from) * it; placeAll() }
         showBars()
     }
 
-    /** The card follows the finger and gets smaller, and the grid appears behind it. */
+    /** The photo follows the finger and gets smaller, and the grid appears behind it. */
     fun pull(x: Float, y: Float, dx: Float, dy: Float) {
         val f = (dy / root.height).coerceIn(0f, 1f)
         if (f > 0 && others == 1f && !focused) now()?.let { tile?.invoke(it.id) }
@@ -585,6 +552,8 @@ class ViewerActivity : Screen() {
         if (p.zoomed) return p.zoomTo(1f) { leave() }
         leaving = true
         playback.pause()
+        // The grid behind is not turned, so there is no thumbnail to fly to.
+        if (playback.unturn()) tile = null
         others = 0f
         showBars()
         val spot = tile?.invoke(m.id)

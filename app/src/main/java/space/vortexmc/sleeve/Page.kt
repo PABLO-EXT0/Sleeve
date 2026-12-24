@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -22,7 +23,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.OverScroller
-import androidx.core.graphics.ColorUtils
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import java.util.concurrent.Future
@@ -31,8 +31,8 @@ import kotlin.math.abs
 private fun mix(a: RectF, b: RectF, t: Float, out: RectF) = out.set(mix(a.left, b.left, t), mix(a.top, b.top, t), mix(a.right, b.right, t), mix(a.bottom, b.bottom, t))
 
 /**
- * One photo or video. It fills the screen, but only shows a rounded card. Everything that can be on it (thumbnail, preview, tiles,
- * moving picture, video) is laid over the same rectangle, so card, Focus, zooming, opening and closing are all one thing: moving that rectangle.
+ * One photo or video. It fills the screen, but only shows the picture itself. Everything that can be on it (thumbnail, preview, tiles,
+ * moving picture, video) is laid over the same rectangle, so resting, Focus, zooming, opening and closing are all one thing: moving that rectangle.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class Page(private val v: ViewerActivity) : FrameLayout(v) {
@@ -63,9 +63,6 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     private var texture: TextureView? = null
     private var job: Future<*>? = null
     private val ink = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-
-    /** How far a neighbor's card is darkened, from 0 to 1. */
-    var dim = 0f; set(x) { if (field != x) { field = x; invalidate() } }
 
     private val play = ImageView(v).apply {
         setImageResource(R.drawable.ic_play); imageTintList = ColorStateList.valueOf(v.colors.onMark)
@@ -204,7 +201,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     }
 
     fun videoReady() { texture?.alpha = 1f }
-    fun videoGone() { texture?.let(::removeView); texture = null; showPlay(true) }
+    fun videoGone() { if (texture == null) return showPlay(true); removeView(texture); texture = null; showPlay(true); place() }
     fun showPlay(on: Boolean) { play.visibility = if (on && media?.video == true) VISIBLE else GONE }
     fun onPlay(x: Float, y: Float) = play.visibility == VISIBLE && abs(x - seen.centerX()) < play.width / 2 && abs(y - seen.centerY()) < play.height / 2
 
@@ -242,13 +239,21 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     fun place() {
         val m = media ?: return
         if (width == 0) return
-        v.area(m, scratch); fit(scratch, box)
-        if (v.focus > 0) { card.set(box); scratch.set(0f, 0f, width.toFloat(), height.toFloat()); fit(scratch, whole); mix(card, whole, v.focus, box) }
+        // A video that fills the screen covers all of it, and loses what doesn't fit at the sides or at top and bottom.
+        val filling = m.video && texture != null && !flying && v.playback.filled
+        if (filling) {
+            val w = maxOf(width.toFloat(), height * ratio)
+            box.set((width - w) / 2, (height - w / ratio) / 2, (width + w) / 2, (height + w / ratio) / 2)
+            zoom = 1f; cx = box.centerX(); cy = box.centerY()
+        } else {
+            v.area(m, scratch); fit(scratch, box)
+            if (v.focus > 0) { card.set(box); scratch.set(0f, 0f, width.toFloat(), height.toFloat()); fit(scratch, whole); mix(card, whole, v.focus, box) }
+        }
         val w = box.width() * zoom; val h = box.height() * zoom
         cx = cx.coerceIn(low(w, box.width(), box.centerX(), width), high(w, box.width(), box.centerX(), width))
         cy = cy.coerceIn(low(h, box.height(), box.centerY(), height), high(h, box.height(), box.centerY(), height))
         whole.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        round = dp(ViewerActivity.ROUND) * (1 - v.focus) * (1 - alone)
+        round = 0f
         val from = start
         if (from == null) seen.set(whole) else {
             scratch.set(goal ?: whole)
@@ -281,7 +286,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     override fun dispatchDraw(c: Canvas) {
         val n = c.save()
         c.clipPath(clip)
-        c.drawColor(ColorUtils.blendARGB(v.colors.empty, 0xFF000000.toInt(), v.focus))
+        c.drawColor(Color.BLACK)
         val d = moving
         if (d != null) d.draw(c)
         else if (!crisp || flying) {
@@ -293,7 +298,6 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
             shot?.let { ink.alpha = (shotAlpha * 255).toInt(); c.drawBitmap(it, null, whole, ink) }
         }
         super.dispatchDraw(c)
-        if (dim > 0) c.drawColor(ColorUtils.setAlphaComponent(v.colors.back, (dim * 255).toInt()))
         c.restoreToCount(n)
     }
 

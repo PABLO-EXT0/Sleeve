@@ -1,8 +1,12 @@
 package space.vortexmc.sleeve
 
 import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -26,6 +30,9 @@ class Playback(private val v: ViewerActivity) {
     private var page: Page? = null
     private var muted = false
     private var speed = 1f
+    /** The video covers the whole screen, instead of showing all of itself. */
+    var filled = false; private set
+    private var turned = false
 
     private val playButton = v.iconButton(R.drawable.ic_play, "Play", v.colors.ink) { toggle() }
     private val muteButton = v.iconButton(R.drawable.ic_sound, "Mute", v.colors.ink) { muted = !muted; player?.volume = if (muted) 0f else 1f; show() }
@@ -37,6 +44,10 @@ class Playback(private val v: ViewerActivity) {
         }
     }
     private val time = v.text("", 13f, v.colors.ink, Fonts.bold)
+    private val backButton = v.iconButton(R.drawable.ic_back10, "Back 10 seconds", v.colors.ink) { skip(false) }
+    private val aheadButton = v.iconButton(R.drawable.ic_forward10, "Ahead 10 seconds", v.colors.ink) { skip(true) }
+    private val turnButton = v.iconButton(R.drawable.ic_turn, "Turn the screen", v.colors.ink) { turn() }
+    private val fillButton = v.iconButton(R.drawable.ic_fill, "Fill the screen", v.colors.ink) { filled = !filled; show(); v.placeAll() }
     private val seek = SeekBar(v).apply {
         max = 1000
         progressTintList = ColorStateList.valueOf(v.colors.ink)
@@ -50,10 +61,56 @@ class Playback(private val v: ViewerActivity) {
             override fun onStopTrackingTouch(b: SeekBar) { player?.let { it.setSeekParameters(SeekParameters.EXACT); if (wasPlaying) it.play() } }
         })
     }
-    val bar = v.row(playButton, seek, time, muteButton, speedButton).apply {
+    val bar = LinearLayout(v).apply {
+        gravity = Gravity.CENTER_VERTICAL
         background = shape(v.colors.cream, 28)
         setPadding(dp(4), dp(4), dp(4), dp(4))
-        (seek.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f }
+    }
+    private var laid: Boolean? = null
+
+    /** Two lines on an upright phone: the position above, the buttons below. One line on a phone on its side. */
+    fun arrange(wide: Boolean) {
+        if (laid == wide) return
+        laid = wide
+        for (x in listOf(backButton, playButton, aheadButton, seek, time, muteButton, speedButton, turnButton, fillButton)) (x.parent as? ViewGroup)?.removeView(x)
+        bar.removeAllViews()
+        bar.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val high = bar.dp(48)
+        fun LinearLayout.button(x: View) = addView(x, if (wide) LinearLayout.LayoutParams(high, high) else LinearLayout.LayoutParams(0, high, 1f))
+        fun LinearLayout.position() {
+            addView(seek, LinearLayout.LayoutParams(0, bar.dp(40), 1f))
+            addView(time, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = bar.dp(12) })
+        }
+        fun line() = LinearLayout(v).apply { gravity = Gravity.CENTER_VERTICAL }
+        val buttons = if (wide) bar else line()
+        if (!wide) bar.addView(line().apply { position() }, LinearLayout.LayoutParams(-1, bar.dp(40)))
+        buttons.button(backButton); buttons.button(playButton); buttons.button(aheadButton)
+        if (wide) bar.position()
+        buttons.button(muteButton); buttons.button(speedButton); buttons.button(turnButton); buttons.button(fillButton)
+        if (!wide) bar.addView(buttons, LinearLayout.LayoutParams(-1, high))
+    }
+
+    /** Ten seconds on or back. A video that hasn't started yet starts from there. */
+    private fun skip(ahead: Boolean) {
+        val p = v.page() ?: return
+        if (player == null || page !== p) play(p)
+        player?.let { if (ahead) it.seekForward() else it.seekBack() }
+        clockText()
+    }
+
+    /** Lays the screen on its side or upright again, whatever the phone's own rotation lock says. */
+    private fun turn() {
+        val wide = v.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        v.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        turned = true
+    }
+
+    /** Gives the screen back to the phone's own rotation. True if the video had turned it. */
+    fun unturn(): Boolean {
+        if (!turned) return false
+        turned = false
+        v.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        return true
     }
 
     fun toggle() {
@@ -101,7 +158,10 @@ class Playback(private val v: ViewerActivity) {
     }
 
     /** Stops the video unless it is this one. */
-    fun keepOnly(m: Media?) { if (player != null && page?.media?.id != m?.id) stop() }
+    fun keepOnly(m: Media?) {
+        if (player != null && page?.media?.id != m?.id) stop()
+        if (m?.video != true) unturn()
+    }
 
     /** A double tap at [x], from 0 to 1 across the screen: back, play or pause, or ahead. */
     fun doubleTap(x: Float) {
@@ -128,6 +188,8 @@ class Playback(private val v: ViewerActivity) {
         playButton.contentDescription = if (on) "Pause" else "Play"
         muteButton.setImageResource(if (muted) R.drawable.ic_mute else R.drawable.ic_sound)
         muteButton.contentDescription = if (muted) "Unmute" else "Mute"
+        fillButton.setImageResource(if (filled) R.drawable.ic_fit else R.drawable.ic_fill)
+        fillButton.contentDescription = if (filled) "Show the whole video" else "Fill the screen"
         speedButton.text = if (speed == speed.toInt().toFloat()) "${speed.toInt()}x" else "${speed}x"
         clockText()
         page?.showPlay(!on)
