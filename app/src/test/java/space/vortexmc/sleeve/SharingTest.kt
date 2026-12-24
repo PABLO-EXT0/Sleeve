@@ -22,11 +22,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.LruCache
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -253,8 +256,17 @@ class SharingTest {
         (Shots.find(p.window.decorView) { it is RecyclerView } as RecyclerView).adapter!!.notifyDataSetChanged()
         fun look(name: String) { Shots.of(p.window.decorView, 1080, 2340); Shots.settle(12); Shots.screen(p, name) }
         look("pdf")
-        val turn = PdfActivity::class.java.getDeclaredMethod("move", Int::class.java, Int::class.java).apply { isAccessible = true }
-        turn.invoke(p, 0, 4)
+        val list = Shots.find(p.window.decorView) { it is RecyclerView } as RecyclerView
+        val t = SystemClock.uptimeMillis()
+        fun touch(what: Int, ms: Long, x: Float, y: Float) = list.dispatchTouchEvent(MotionEvent.obtain(t, t + ms, what, x, y, 0))
+        fun middle(i: Int) = list.findViewHolderForAdapterPosition(i)!!.itemView.let { it.x + it.width / 2 to it.y + it.height / 2 }
+        val (x0, y0) = middle(0); val (x1, y1) = middle(4)
+        touch(MotionEvent.ACTION_DOWN, 0, x0, y0); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, 800L + i * 16, x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8); Shots.settle(1); Shots.of(p.window.decorView, 1080, 2340) }
+        Shots.save(Shots.of(p.window.decorView, 1080, 2340), "pdf-drag")
+        touch(MotionEvent.ACTION_UP, 1000, x1, y1); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        val order = (PdfActivity::class.java.getDeclaredField("pages").apply { isAccessible = true }.get(p) as List<*>).map { (it as Media).id }
+        assertEquals("Dragged to the fifth place", listOf(2L, 3L, 4L, 5L, 1L, 6L, 7L, 9L), order)
         Shots.tap(p, "Fit to photo"); look("pdf-fit")
         Shots.tap(p, "Letter"); Shots.tap(p, "Save PDF")
         val d = sheet("pdf-saved")
@@ -262,7 +274,18 @@ class SharingTest {
         assertEquals("Documents/", shelf.names[1000]!!.getAsString("relative_path")); assertEquals(0, shelf.names[1000]!!.getAsInteger("is_pending"))
         PdfTest.check(file, 8)
         file.copyTo(File(System.getProperty("shots"), "pdf-letter.pdf"), true)
+        val images = Regex("/Width (\\d+)").findAll(file.readText(Charsets.ISO_8859_1)).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(order.map { id -> photos.first { it.id == id }.width }, images)
         press(d, "Share"); assertEquals("application/pdf", started().getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.type)
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi") fun pdfOnItsSide() {
+        val photos = List(5) { shelf.add(it + 1L, "IMG_$it.jpg", Shots.sample(600, 800)) }
+        Library::class.java.getDeclaredField("all").apply { isAccessible = true }.set(null, photos)
+        val p = Robolectric.buildActivity(PdfActivity::class.java, Intent().putExtra("ids", LongArray(5) { it + 1L })).setup().get()
+        Shots.of(p.window.decorView, 2340, 1080); Shots.settle(); Shots.save(Shots.of(p.window.decorView, 2340, 1080), "pdf-wide")
+        val save = Shots.find(p.window.decorView) { (it as? TextView)?.text == "Save PDF" }!!
+        assertTrue(Rect().also(save::getGlobalVisibleRect).bottom <= 1080 && save.height > 100)
     }
 
     @Test fun viewerButton() {

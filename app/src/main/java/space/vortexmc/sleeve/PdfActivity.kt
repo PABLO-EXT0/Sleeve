@@ -131,6 +131,11 @@ class PdfActivity : Screen() {
             r.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             return true
         }
+        /** The page under the middle of the dragged one makes room. By default it would have to be dragged past it. */
+        override fun chooseDropTarget(h: RecyclerView.ViewHolder, targets: List<RecyclerView.ViewHolder>, x: Int, y: Int): RecyclerView.ViewHolder? {
+            val cx = x + h.itemView.width / 2; val cy = y + h.itemView.height / 2
+            return targets.firstOrNull { cx in it.itemView.left..it.itemView.right && cy in it.itemView.top..it.itemView.bottom }
+        }
         override fun onSwiped(h: RecyclerView.ViewHolder, direction: Int) {}
         override fun onSelectedChanged(h: RecyclerView.ViewHolder?, state: Int) {
             super.onSelectedChanged(h, state)
