@@ -13,6 +13,9 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.OverlaySettings
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.GainProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
@@ -85,6 +88,8 @@ class VideoSave(
     private fun transformer(plain: Boolean) = Transformer.Builder(c).apply {
         // Slow phones may take a while to get to a cut in the middle of a big video.
         setMaxDelayBetweenMuxerSamplesMs(120_000)
+        // The one kind of sound that plays everywhere. Without another change, the sound is copied as it is.
+        if (film.music != null || film.pieces.size > 1) setAudioMimeType(MimeTypes.AUDIO_AAC)
         if (!s.redo(film) && !plain) return@apply
         // A bitrate of our own makes sure that the picture is made again, because a copied one can only be cut at certain places.
         val video = VideoEncoderSettings.Builder().setBitrate(s.rate(film).coerceIn(100_000, 200_000_000).toInt()).build()
@@ -97,7 +102,7 @@ class VideoSave(
     private fun composition(round: Int): Composition {
         val sound = s.sound && !film.mute
         val picture = EditedMediaItemSequence.Builder(if (sound) setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO) else setOf(C.TRACK_TYPE_VIDEO))
-            .addItems(film.pieces.map { EditedMediaItem.Builder(item(from, it, s.length)).setRemoveAudio(!sound).build() }).build()
+            .addItems(film.pieces.map { EditedMediaItem.Builder(item(from, it, s.length)).setRemoveAudio(!sound).setEffects(Effects(if (sound) stereo() else emptyList(), emptyList())).build() }).build()
         val song = film.music?.let { m ->
             val quieter = GainProcessor(object : GainProcessor.GainProvider {
                 override fun getGainFactorAtSamplePosition(p: Long, rate: Int) = m.volume
@@ -114,6 +119,15 @@ class VideoSave(
             else if (s.hdr && (round > 0 || film.words != null))
                 setHdrMode(if (round < 2) Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_MEDIACODEC)
         }.build()
+    }
+
+    /** Surround sound can't be mixed with music, and few phones can make it. So it becomes stereo once it has to be made again. */
+    private fun stereo(): List<AudioProcessor> {
+        if (s.channels <= 2 || film.music == null && film.pieces.size == 1) return emptyList()
+        // Front left and right, center, low, back left and right.
+        val parts = if (s.channels == 6) floatArrayOf(1f, 0f, 0f, 1f, 0.7f, 0.7f, 0.5f, 0.5f, 0.7f, 0f, 0f, 0.7f)
+        else FloatArray(s.channels * 2) { i -> if (i / 2 < 2) (if (i / 2 == i % 2) 1f else 0f) else 0.5f }
+        return listOf(ChannelMixingAudioProcessor().apply { putChannelMixingMatrix(ChannelMixingMatrix(s.channels, 2, FloatArray(parts.size) { parts[it] * 0.55f })) })
     }
 
     private fun effects(): List<Effect> = buildList {
