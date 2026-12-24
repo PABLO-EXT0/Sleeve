@@ -8,10 +8,10 @@ As of 24 December 2026, version 0.3.0. Keep this file up to date in the same pul
 | --- | --- | --- |
 | 1 | Deck design, Focus, instant opening, photo editor | Done, in #1 |
 | 2 | Everyday tools and personal touches | Done, in #2 to #6 |
-| 2b | Help with a forgotten PIN | Built. Needs the owner's public key in `Owner.kt` |
+| 2b | Help with a forgotten PIN | Done, in #7 |
 | 3 | Collage, joining screenshots, video tools | Not started, waits for the owner |
 
-The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. Nothing was merged when this was written, so check what `main` has before you start.
+The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 builds on it and has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
 
 The owner tries each phase on a real phone before the next one starts.
 

@@ -61,7 +61,7 @@ class LockedScreenTest {
 
     @Before fun setUp() {
         ShadowContentResolver.registerProviderInternal("media", Question().apply { attachInfo(app, ProviderInfo().apply { authority = "media" }) })
-        LockedKeys.LEAST = 1000
+        LockedKeys.LEAST = 1000; LockedKeys.owner = null
         File(app.filesDir, "locked").deleteRecursively()
         Locked.phone = TestPhone(); Locked.gallery = gallery; Locked.prepare()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION)

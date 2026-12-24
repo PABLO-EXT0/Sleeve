@@ -73,6 +73,17 @@ class OwnerTest {
         for (c in listOf("", code.dropLast(1), code + "A", code.replace('9', '8'), code.replace('9', 'U'))) assertNull(c, o.answer(c, made, asking, asked))
     }
 
+    /** A slip in the key would only show once somebody needs help, and then it is too late. */
+    @Test fun theKeyInTheAppIsReal() {
+        val b = Base64.getUrlDecoder().decode(Owner.KEY)
+        assertEquals(65, b.size); assertEquals(4, b[0].toInt())
+        val x = BigInteger(1, b.copyOfRange(1, 33)); val y = BigInteger(1, b.copyOfRange(33, 65))
+        val c = (Owner.pair().public as ECPublicKey).params.curve; val p = (c.field as java.security.spec.ECFieldFp).p
+        assertEquals(y.pow(2).mod(p), (x.pow(3) + c.a * x + c.b).mod(p))
+        val (made, _) = Owner(Owner.KEY).seal()
+        assertEquals(65, made.size)
+    }
+
     @Test fun bothSidesGetTheSameSecret() = repeat(40) {
         // Numbers with zeros in front are rare, so this runs often.
         val o = Owner(owner.public); val (made, secret) = o.seal(); val asking = Owner.pair(); val asked = Owner.bytes(asking.public)

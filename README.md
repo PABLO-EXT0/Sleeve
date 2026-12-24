@@ -65,7 +65,7 @@ The owner of the app can help to open a locked album once. The app holds only th
 
 The owner can't see any photo this way: what the request holds is useless without the phone. The other side of it is that whoever has the unlocked phone in hand can send a request, so the owner has to make sure who is asking.
 
-The public key is `Owner.KEY`. While it is empty, the app offers no help and says that a forgotten PIN can't be reset. Albums from before get the help the next time they are opened. After a change of the key, an album can't be helped until it was opened once more, so better never change it. `node tools/unlock.test.mjs` checks the page's calculations.
+The public key is `Owner.KEY`. If it is empty, the app offers no help and says that a forgotten PIN can't be reset. Albums from before get the help the next time they are opened. After a change of the key, an album can't be helped until it was opened once more, so better never change it. `node tools/unlock.test.mjs` checks the page's calculations.
 
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.
 

@@ -54,8 +54,8 @@ class Owner(public: String) {
     }
 
     companion object {
-        /** The owner's public key, made with tools/unlock.html. While this is empty the app offers no help with a forgotten PIN. */
-        const val KEY = ""
+        /** The owner's public key, made with tools/unlock.html. If this is empty the app offers no help with a forgotten PIN. */
+        const val KEY = "BCpiTfkROvzFgfX7gZeeLQvvQOoT6I-Od1K_B1Cl4bZo7IFc-pqY_CZQkfvWNIzo67h42Ys9KUPr2okYu0_0-8w"
         const val START = "SLEEVE1-"
         private const val POINT = 65
         /** 32 bytes, 5 bits in each letter. */
