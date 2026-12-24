@@ -51,18 +51,24 @@ class Actions(private val s: Screen) {
         next(0)
     }
 
-    private fun write(items: List<Media>, then: (List<Media>) -> Unit) =
+    fun write(items: List<Media>, then: (List<Media>) -> Unit) =
         request(items.map { it.uri }, { MediaStore.createWriteRequest(resolver, it) }) { ok ->
             val set = ok.toSet(); then(items.filter { it.uri in set })
         }
 
-    fun trash(items: List<Media>, done: () -> Unit = {}) =
+    fun trash(items: List<Media>, done: () -> Unit = {}) = trash(items, { "Moved ${count(it)} to trash" }, done)
+
+    /** [say] makes the notice from how many there were. */
+    fun trash(items: List<Media>, say: (Int) -> String, done: () -> Unit) =
         request(items.map { it.uri }, { MediaStore.createTrashRequest(resolver, it, true) }) { ok ->
             Library.refreshSoon(); done()
-            s.notice("Moved ${count(ok.size)} to trash", "Undo") {
-                request(ok, { MediaStore.createTrashRequest(resolver, it, false) }) { Library.refreshSoon() }
-            }
+            if (s.isFinishing) unsaid = { it.actions.trashed(ok, say(ok.size)) } else trashed(ok, say(ok.size))
         }
+
+    /** Tells that these are in the trash now, and offers to take them out again. */
+    fun trashed(uris: List<Uri>, message: String) = s.notice(message, "Undo") {
+        request(uris, { MediaStore.createTrashRequest(resolver, it, false) }) { Library.refreshSoon() }
+    }
 
     fun restore(items: List<Media>, done: () -> Unit = {}) =
         request(items.map { it.uri }, { MediaStore.createTrashRequest(resolver, it, false) }) { ok ->
@@ -237,6 +243,8 @@ class Actions(private val s: Screen) {
     }
 
     companion object {
+        /** A notice from a screen that closed itself, for the next one to show. */
+        var unsaid: ((Screen) -> Unit)? = null
         private val worker = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
         fun count(n: Int) = if (n == 1) "1 item" else "$n items"

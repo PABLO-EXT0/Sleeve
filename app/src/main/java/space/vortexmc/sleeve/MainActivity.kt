@@ -193,7 +193,8 @@ abstract class GridScreen : Screen() {
             add(R.drawable.ic_trash, "Delete for good") { actions.erase(it, stop) }
         } else {
             fun act(key: String) = Acts[key]!!.let { a -> add(a.icon, a.label) { a.run(this, it, stop) } }
-            act("share"); act("favorite")
+            val second = if (source == "screens") "later" else "favorite"
+            act("share"); act(second)
             add(R.drawable.ic_albums, "Album") { items ->
                 Sheet(this, Actions.count(items.size))
                     .item("Move to album", R.drawable.ic_move) { actions.choose(items, true, stop) }
@@ -201,7 +202,7 @@ abstract class GridScreen : Screen() {
                     .show()
             }
             act("delete")
-            add(R.drawable.ic_menu, "More") { Acts.more(this, Actions.count(it.size), it, setOf("share", "favorite", "move", "copy", "delete"), stop) }
+            add(R.drawable.ic_menu, "More") { Acts.more(this, Actions.count(it.size), it, setOf("share", second, "move", "copy", "delete"), stop) }
         }
     }
 
@@ -220,6 +221,8 @@ abstract class GridScreen : Screen() {
         ViewerActivity.lastSeen?.let { current?.scrollTo(it) }
         ViewerActivity.lastSeen = null
         current?.matchColumns()
+        current?.invalidate()
+        Later.tend(this)
     }
 }
 
@@ -353,6 +356,7 @@ class MainActivity : GridScreen() {
             tab == 2 -> albums.count
             else -> current!!.rows.items.size
         }
+        Later.tend(this)
     }
 
     fun sortAlbums() = albums.sortMenu()
@@ -498,6 +502,7 @@ fun Screen.albumMenu(a: Album) {
         s.item(if (quiet) "Show in Photos" else "Keep out of Photos", R.drawable.ic_photos, if (quiet) null else "It stays in Albums") { flip("quiet") }
     }
     s.item(if (hidden) "Unhide album" else "Hide album", R.drawable.ic_hide, if (hidden) null else "Hides it in this app only. Find it under Hidden in Albums.") { flip("hidden") }
+    s.item("Clean up", R.drawable.ic_clean, "Swipe through it to delete or keep") { cleanUp("album:${a.id}") }
     s.item("Delete album", R.drawable.ic_trash, "${Actions.count(a.items.size)}, ${bytes(a.bytes)}") {
         ask("Delete ${a.name}?", "All ${Actions.count(a.items.size)} go to the trash, where you can still restore them.", "Delete") { actions.trash(a.items) }
     }

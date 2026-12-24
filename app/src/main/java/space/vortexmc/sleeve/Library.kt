@@ -27,6 +27,7 @@ class App : Application() {
         Prefs.init(this)
         Library.init(this)
         Edits.init(this)
+        Later.init(this)
         Thumbs.warm(this)
     }
 }
