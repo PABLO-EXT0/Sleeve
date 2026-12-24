@@ -78,7 +78,6 @@ gh api repos/PABLO-EXT0/Sleeve/rules/branches/feed --jq '.[].type'
 gh repo deploy-key list --repo PABLO-EXT0/Sleeve
 ```
 
-## Rules for agents
+## Approval
 
-No agent may ever approve a `release` deployment, even where a sign-in would
-allow it. Only the owner does, through **Review deployments**.
+Nothing is published without the owner's approval through **Review deployments**.
