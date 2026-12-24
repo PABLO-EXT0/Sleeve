@@ -143,6 +143,11 @@ class LockedScreenTest {
         away(); back()
         repeat(5) { type("999999") }; assertTrue(says("Try again in 0:"))
 
+        Shots.tap(a, "Forgot your PIN?"); sheet(tap = "Ask on GitHub")
+        repeat(20) { if (shadowOf(a).peekNextStartedActivity() == null) Shots.settle(1) }
+        assertEquals(Owner.PAGE, shadowOf(a).nextStartedActivity.dataString)
+        val copied = app.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        assertTrue(copied.contains(Owner.START))
         Shots.tap(a, "Forgot your PIN?"); sheet("forgot-help", tap = "Send a request")
         val sent = shadowOf(a).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!
         away(); back()

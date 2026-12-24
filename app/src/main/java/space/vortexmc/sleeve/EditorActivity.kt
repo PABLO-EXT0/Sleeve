@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import space.vortexmc.sleeve.Motion.rise
 
 /** The photo editor. The tools change [edit]; this screen shows it, remembers the steps and saves the result. */
 class EditorActivity : Screen() {
@@ -109,12 +110,11 @@ class EditorActivity : Screen() {
         val p = panels.getOrPut(t) { t.panel() }
         holder.removeAllViews()
         holder.addView(p, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        p.alpha = 0f; p.translationY = dp(12).toFloat()
-        p.animate().alpha(1f).translationY(0f).setDuration(180)
+        p.rise()
         tabs.removeAllViews()
         for (x in tools) tabs.addView(tool(x.icon, x.label, if (x === t) colors.onInk else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); choose(x) }.apply {
             isSelected = x === t
-            if (x === t) background = shape(colors.ink, 24)
+            if (x === t) { background = shape(colors.ink, 24); popIcon() }
             layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
         })
         view.resetZoom()

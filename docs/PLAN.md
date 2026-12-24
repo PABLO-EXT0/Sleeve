@@ -1,6 +1,6 @@
 # Plan and status
 
-As of 24 December 2026, version 0.3.0. Keep this file up to date in the same pull request as the work.
+As of 24 December 2026, version 0.4.0. Keep this file up to date in the same pull request as the work.
 
 ## Where things stand
 
@@ -9,9 +9,10 @@ As of 24 December 2026, version 0.3.0. Keep this file up to date in the same pul
 | 1 | Deck design, Focus, instant opening, photo editor | Done, in #1 |
 | 2 | Everyday tools and personal touches | Done, in #2 to #6 |
 | 2b | Help with a forgotten PIN | Done, in #7 |
+| 2c | GitHub as the way to reach the owner, and more movement | Done, in #11 |
 | 3 | Collage, joining screenshots, video tools | Done. The owner agreed to the clickable design. Collage is in #8, joining in #9 and the video tools in #10 |
 
-The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 to #10 build on it in that order, and #10 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
+The branch `claude/phase-2-locked` (#6) holds everything from #1 to #6 and points at `main`. #7 to #11 build on it in that order, and #11 has the latest code. Nothing was merged when this was written, so check what `main` has before you start.
 
 The owner tries each phase on a real phone before the next one starts.
 
@@ -42,7 +43,11 @@ The owner tries each phase on a real phone before the next one starts.
 - **Notes on photos** that search can find.
 - **Card colors, album covers**, and **own buttons** under a photo.
 - **Locked album** with a PIN, a password, or a fingerprint or face on top.
-- **Forgotten PIN**: the owner of the app can help to open the album once, with a code that fits only that phone. The app says so when the album is set up, under "Forgot your PIN?" and in the album's options. Only the public key is in the app. The owner answers with `tools/unlock.html`.
+- **Forgotten PIN**: the owner of the app can help to open the album once, with a code that fits only that phone. The app says so when the album is set up, under "Forgot your PIN?" and in the album's options. The sheet links to the owner's GitHub page and copies the request for an issue there. Both the request and the code are safe in public: only the phone that asked can read the code. Anyone who holds the phone can ask, though, so the owner should be sure who is asking. Only the public key is in the app. The owner answers with `tools/unlock.html`.
+
+## Movement: done
+
+The cards slide into place when a tab or album opens, buttons spring under the finger, a new heart pops, and sheets, tools and notices rise into place. Rules: nothing waits for a movement, the app itself still opens without one, and a phone set to remove animations shows none.
 
 ## Phase 3: done
 

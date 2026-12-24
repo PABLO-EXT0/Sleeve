@@ -44,6 +44,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `PdfActivity.kt`, `Pdf.kt` | Photos as pages of a PDF: putting them in order, and writing the file. |
 | `Filing.kt`, `Tray.kt` | Swiping a photo up in the viewer to drop it on an album, and choosing the albums for that. |
 | `Notes.kt`, `NoteSheet.kt` | Notes on photos: storage, following a photo that moves or gets a new number, spelling for search, and the sheet to write one. |
+| `Motion.kt` | The small movements that answer a touch: springy buttons, and things that pop or rise into place. `Stack.kt` deals the cards when a tab or album opens. |
 | `Acts.kt` | The list of everything that can be done with photos. The bars and More sheets are made from it. |
 | `Actions.kt` | Everything that changes files: move, copy, rename, rotate, trash, and taking a move back. |
 | `Deck.kt`, `CardsActivity.kt` | The colors of the cards, with text that always stands out on them, and the screen to change them. |

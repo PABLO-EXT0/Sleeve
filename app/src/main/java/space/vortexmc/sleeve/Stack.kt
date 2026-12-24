@@ -228,6 +228,27 @@ abstract class Stack(protected val s: Screen) : View(s) {
         }
     }
 
+    // Dealing the cards when a stack is opened
+
+    /** From 1, still on their way, to 0, in their place. */
+    private var deal = 0f
+    private var dealing: ValueAnimator? = null
+
+    /** The cards slide up into their places. Everything can be seen and touched from the first moment. */
+    fun deal() {
+        dealing?.cancel(); deal = 0f
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        deal = 1f
+        dealing = ValueAnimator.ofFloat(1f, 0f).setDuration(420).apply {
+            interpolator = android.view.animation.DecelerateInterpolator(2.2f)
+            addUpdateListener { deal = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+    /** Lower cards come from further away, so they spread out as they arrive. */
+    private fun lift(i: Int) = if (deal == 0f) 0f else deal * d * (36 + 44 * (i - first).coerceIn(0, 5))
+    private fun spin(i: Int) = if (deal == 0f) 0f else deal * (if ((i + shift) % 2 == 0) -2.5f else 2.5f) * minOf(1f, 420 * d / width)
+
     // Drawing
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -292,14 +313,14 @@ abstract class Stack(protected val s: Screen) : View(s) {
     private fun card(c: Canvas, i: Int) {
         val (back, ink) = dressOf(i)
         val lean = abs(sin(Math.toRadians(turn.toDouble()))).toFloat() * width / 2 + 2 * d
-        val end = if (i < last) minOf(height.toFloat(), maxOf(flat(i + 1), pin.toFloat()) + round + 24 * d) else height.toFloat()
+        val end = if (i < last) minOf(height.toFloat(), maxOf(flat(i + 1), pin.toFloat()) + round + 24 * d + lift(i + 1)) else height.toFloat()
         val lo = maxOf(0f, pivot - at / size - lean)
         val hi = minOf(heights[i].toFloat(), pivot + (end - at) / size + lean)
         if (hi <= lo) return
         val w = cardWidth
         c.save()
-        c.translate(width / 2f, at)
-        if (turn != 0f) c.rotate(turn)
+        c.translate(width / 2f, at + lift(i))
+        if (turn + spin(i) != 0f) c.rotate(turn + spin(i))
         c.scale(size, size)
         c.translate(-w / 2, -pivot)
         if (i > first && lo < round) shadow?.let { c.drawBitmap(it, null, shadowBox, shadowPaint) }

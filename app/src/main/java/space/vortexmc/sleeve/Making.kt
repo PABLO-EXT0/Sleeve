@@ -24,6 +24,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import space.vortexmc.sleeve.Motion.rise
 
 /**
  * A screen that makes something new from photos or videos: what it will look like on top, below it the choices for one tab, and the tabs
@@ -87,16 +88,21 @@ abstract class MakeScreen : Screen() {
 
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); if (::root.isInitialized) arrange() }
 
+    private var shown: Int? = null
+
     /** Marks a tab, or none of them, and shows what belongs to it. */
     protected fun show(chosen: Int, panel: View) {
         holder.removeAllViews()
         (panel.parent as? FrameLayout)?.removeView(panel)
         holder.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        val moved = shown != null && shown != chosen
+        shown = chosen
+        if (moved) panel.rise()
         tabs.removeAllViews()
         list.forEachIndexed { i, x ->
             tabs.addView(tool(x.icon, x.label, if (i == chosen) colors.onInk else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); open(i) }.apply {
                 isSelected = i == chosen
-                if (i == chosen) background = shape(colors.ink, 24)
+                if (i == chosen) { background = shape(colors.ink, 24); if (moved) popIcon() }
                 layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
             })
         }
