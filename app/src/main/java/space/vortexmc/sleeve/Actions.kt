@@ -1,0 +1,244 @@
+package space.vortexmc.sleeve
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Intent
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import android.provider.Settings
+import android.util.Log
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
+
+/**
+ * Everything that changes files. Android asks the user to confirm each change to files other apps made, unless
+ * "Media management" is turned on for this app.
+ */
+class Actions(private val s: Screen) {
+    private var pending: ((Boolean) -> Unit)? = null
+    private val launcher = s.registerForActivityResult(StartIntentSenderForResult()) { r ->
+        pending.also { pending = null }?.invoke(r.resultCode == Activity.RESULT_OK)
+    }
+    private val resolver get() = s.applicationContext.contentResolver
+
+    /** Android limits how many files one request can hold, so big selections go through in parts. */
+    private fun request(uris: List<Uri>, make: (List<Uri>) -> PendingIntent, done: (List<Uri>) -> Unit) {
+        val parts = uris.chunked(1000)
+        val granted = ArrayList<Uri>()
+        fun next(i: Int) {
+            if (i == parts.size) { if (granted.isNotEmpty()) done(granted); return }
+            pending = { ok -> if (ok) { granted += parts[i]; next(i + 1) } else if (granted.isNotEmpty()) done(granted) }
+            try {
+                launcher.launch(IntentSenderRequest.Builder(make(parts[i]).intentSender).build())
+            } catch (e: Exception) {
+                Log.w("Sleeve", "Request failed", e)
+                pending = null
+                s.notice("Android refused this change")
+                Library.refreshSoon()
+            }
+        }
+        next(0)
+    }
+
+    private fun write(items: List<Media>, then: (List<Media>) -> Unit) =
+        request(items.map { it.uri }, { MediaStore.createWriteRequest(resolver, it) }) { ok ->
+            val set = ok.toSet(); then(items.filter { it.uri in set })
+        }
+
+    fun trash(items: List<Media>, done: () -> Unit = {}) =
+        request(items.map { it.uri }, { MediaStore.createTrashRequest(resolver, it, true) }) { ok ->
+            Library.refreshSoon(); done()
+            s.notice("Moved ${count(ok.size)} to trash", "Undo") {
+                request(ok, { MediaStore.createTrashRequest(resolver, it, false) }) { Library.refreshSoon() }
+            }
+        }
+
+    fun restore(items: List<Media>, done: () -> Unit = {}) =
+        request(items.map { it.uri }, { MediaStore.createTrashRequest(resolver, it, false) }) { ok ->
+            Library.refreshSoon(); done(); s.notice("Restored ${count(ok.size)}")
+        }
+
+    fun erase(items: List<Media>, done: () -> Unit = {}) = s.ask(
+        "Delete ${count(items.size)} for good?", "This frees ${bytes(items.sumOf { it.size })} and can't be undone.", "Delete"
+    ) {
+        request(items.map { it.uri }, { MediaStore.createDeleteRequest(resolver, it) }) { ok ->
+            Library.refreshSoon(); done(); s.notice("Deleted ${count(ok.size)}")
+        }
+    }
+
+    fun favorite(items: List<Media>, on: Boolean = !items.all { it.favorite }, done: () -> Unit = {}) =
+        request(items.map { it.uri }, { MediaStore.createFavoriteRequest(resolver, it, on) }) { Library.refreshSoon(); done() }
+
+    fun share(items: List<Media>) {
+        val uris = ArrayList(items.map { it.uri })
+        val type = when { items.all { it.video } -> "video/*"; items.none { it.video } -> "image/*"; else -> "*/*" }
+        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)).apply {
+            setType(if (uris.size == 1) items[0].mime else type)
+            clipData = ClipData.newUri(resolver, "Photos", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { s.startActivity(Intent.createChooser(send, null)) }
+        catch (e: RuntimeException) { s.notice("That's too many to share at once. Try fewer.") }
+    }
+
+    // Moving and copying
+
+    /** Asks where to, then moves or copies there. */
+    fun choose(items: List<Media>, move: Boolean, done: () -> Unit = {}) {
+        val sheet = Sheet(s, if (move) "Move ${count(items.size)}" else "Copy ${count(items.size)}")
+        sheet.item("New album", R.drawable.ic_plus) {
+            s.askName("New album", "", if (move) "Move" else "Copy") { put(items, "Pictures/$it/", MediaStore.VOLUME_EXTERNAL_PRIMARY, move, done) }
+        }
+        val from = items.mapTo(HashSet()) { it.bucketId }
+        val pinned = Prefs.ids("pinned")
+        Library.albums.filter { allowed(it.path) && !(from.size == 1 && it.id in from) }
+            .sortedWith(compareBy<Album> { it.id !in pinned }.thenByDescending { it.items[0].taken })
+            .forEach { a -> sheet.item(a.name, R.drawable.ic_albums, a.path.trimEnd('/')) { put(items, a.path, a.volume, move, done) } }
+        sheet.show()
+    }
+
+    /** Android only lets apps put photos and videos inside these folders. */
+    private fun allowed(path: String) = path.startsWith("DCIM/") || path.startsWith("Pictures/")
+
+    /** The camera and the screenshot tool would just make their folder again, so those keep their names. */
+    fun canRename(a: Album) = allowed(a.path) && a.path != "DCIM/Camera/" && !a.items[0].screenshot
+
+    fun renameAlbum(a: Album) = s.askName("Rename album", a.name, "Rename") { name ->
+        val parent = a.path.trimEnd('/').substringBeforeLast('/')
+        if (name != a.name) put(a.items, "$parent/$name/", a.volume, true, {})
+    }
+
+    fun put(items: List<Media>, path: String, volume: String, move: Boolean, done: () -> Unit) {
+        val work = { list: List<Media> ->
+            done()
+            s.notice(if (move) "Moving ${count(list.size)}" else "Copying ${count(list.size)}")
+            worker.execute {
+                var ok = 0
+                for (m in list) if (if (move) moveOne(m, path, volume) else copyOne(m, path, volume) != null) ok++
+                val name = path.trimEnd('/').substringAfterLast('/')
+                main.post {
+                    Library.refreshSoon()
+                    val verb = if (move) "Moved" else "Copied"
+                    if (!s.isDestroyed) s.notice(if (ok == list.size) "$verb ${count(ok)} to $name" else "$verb $ok of ${list.size} to $name. The rest stayed where they were.")
+                }
+            }
+            Unit
+        }
+        if (move) write(items, work) else work(items)
+    }
+
+    private fun moveOne(m: Media, path: String, volume: String): Boolean {
+        if (m.path == path && m.volume == volume) return true
+        if (m.volume == volume) try {
+            if (resolver.update(m.uri, ContentValues().apply { put(MediaColumns.RELATIVE_PATH, path) }, null, null) == 1) return true
+        } catch (e: Exception) { Log.i("Sleeve", "Direct move failed, copying instead: ${e.message}") }
+        // Another storage volume: copy, and only once the copy is complete, put the original in the trash.
+        val copy = copyOne(m, path, volume) ?: return false
+        return try {
+            resolver.update(m.uri, ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }, null, null) == 1
+        } catch (e: Exception) { resolver.delete(copy, null, null); false }
+    }
+
+    private fun copyOne(m: Media, path: String, volume: String): Uri? {
+        val into = if (m.video) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume)
+        var made: Uri? = null
+        return try {
+            made = resolver.insert(into, ContentValues().apply {
+                put(MediaColumns.DISPLAY_NAME, m.name); put(MediaColumns.MIME_TYPE, m.mime)
+                put(MediaColumns.RELATIVE_PATH, path); put(MediaColumns.IS_PENDING, 1); put(MediaColumns.DATE_TAKEN, m.taken)
+            })!!
+            val copied = resolver.openInputStream(original(m))!!.use { i -> resolver.openOutputStream(made, "w")!!.use { i.copyTo(it, 1 shl 17) } }
+            if (copied != m.size && m.size > 0) throw IOException("Copied $copied of ${m.size} bytes")
+            finish(made, m.modified)
+            made
+        } catch (e: Exception) {
+            Log.w("Sleeve", "Copy failed", e)
+            made?.let { resolver.delete(it, null, null) }
+            null
+        }
+    }
+
+    /** Without this, Android hands out photos with their location blanked, and a copy would lose it. */
+    private fun original(m: Media) = if (m.video) m.uri else try {
+        MediaStore.setRequireOriginal(m.uri).also { resolver.openFileDescriptor(it, "r")!!.close() }
+    } catch (e: Exception) { m.uri }
+
+    /** Publishes a new file and gives it the original's date, so it lands in the right place on the timeline. */
+    fun finish(uri: Uri, modified: Long) {
+        resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+        resolver.query(uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { File(it).setLastModified(modified); MediaScannerConnection.scanFile(s.applicationContext, arrayOf(it), null, null) }
+        }
+    }
+
+    fun rename(m: Media) {
+        val dot = m.name.lastIndexOf('.').takeIf { it > 0 } ?: m.name.length
+        s.askName("Rename", m.name.substring(0, dot), "Rename") { name ->
+            write(listOf(m)) {
+                worker.execute {
+                    val ok = try {
+                        resolver.update(m.uri, ContentValues().apply { put(MediaColumns.DISPLAY_NAME, name + m.name.substring(dot)) }, null, null) == 1
+                    } catch (e: Exception) { false }
+                    main.post { Library.refreshSoon(); if (!ok) s.notice("Couldn't rename it. That name may already be taken.") }
+                }
+            }
+        }
+    }
+
+    /** Turns the photo by changing its orientation tag, so no quality is lost. */
+    fun rotate(m: Media, done: () -> Unit) = write(listOf(m)) {
+        worker.execute {
+            val ok = try {
+                resolver.openFileDescriptor(m.uri, "rw")!!.use { f ->
+                    ExifInterface(f.fileDescriptor).apply {
+                        // rotate() does nothing to a photo that has no orientation yet.
+                        if (getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) == ExifInterface.ORIENTATION_UNDEFINED) resetOrientation()
+                        rotate(90); saveAttributes()
+                    }
+                }
+                File(dataPath(m.uri)!!).let { f ->
+                    f.setLastModified(maxOf(m.modified + 1000, 1000))
+                    MediaScannerConnection.scanFile(s.applicationContext, arrayOf(f.path), null) { _, _ -> Library.refreshSoon() }
+                }
+                true
+            } catch (e: Exception) { Log.w("Sleeve", "Rotate failed", e); false }
+            main.post { Library.refreshSoon(); if (ok) done() else s.notice("Couldn't rotate this photo") }
+        }
+    }
+
+    private fun dataPath(uri: Uri) = resolver.query(uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    fun setAs(m: Media) = open(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(m.uri, m.mime).putExtra("mimeType", m.mime))
+    fun openWith(m: Media) = open(Intent(Intent.ACTION_VIEW).setDataAndType(m.uri, m.mime))
+    fun editWith(m: Media) = open(Intent(Intent.ACTION_EDIT).setDataAndType(m.uri, m.mime).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+
+    fun open(i: Intent) {
+        try { s.startActivity(Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
+        catch (e: Exception) { s.notice("No app can open this") }
+    }
+
+    val silent get() = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(s)
+    fun askForSilence() {
+        if (Build.VERSION.SDK_INT < 31) return
+        try { s.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${s.packageName}"))) }
+        catch (e: Exception) { s.notice("This phone doesn't offer that setting") }
+    }
+
+    companion object {
+        private val worker = Executors.newSingleThreadExecutor()
+        private val main = Handler(Looper.getMainLooper())
+        fun count(n: Int) = if (n == 1) "1 item" else "$n items"
+    }
+}

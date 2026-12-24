@@ -1,0 +1,17 @@
+<resources>
+    <color name="window">#161210</color>
+    <style name="App" parent="android:Theme.DeviceDefault">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorAccent">@color/accent_text</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+    <style name="App.Viewer">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+    <color name="accent_text">#FFC93A</color>
+</resources>
