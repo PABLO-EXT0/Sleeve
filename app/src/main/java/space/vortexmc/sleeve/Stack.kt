@@ -72,6 +72,8 @@ abstract class Stack(protected val s: Screen) : View(s) {
     protected var last = -1; private set
     protected abstract fun heightOf(i: Int): Int
     protected abstract fun keyOf(i: Int): Long
+    /** The colours of card [i]. */
+    protected open fun dressOf(i: Int) = Deck.cards[(i + shift) % Deck.cards.size]
 
     /** Draws what lies between [lo] and [hi] on card [i]. The canvas starts at the card's top left corner. */
     protected abstract fun drawCard(c: Canvas, i: Int, lo: Float, hi: Float, ink: Int)
@@ -259,7 +261,7 @@ abstract class Stack(protected val s: Screen) : View(s) {
 
     override fun onWindowVisibilityChanged(v: Int) {
         super.onWindowVisibilityChanged(v)
-        if (v == VISIBLE) calm = !ValueAnimator.areAnimatorsEnabled() else stop()
+        if (v == VISIBLE) { calm = !ValueAnimator.areAnimatorsEnabled(); invalidate() } else stop()
     }
 
     override fun onDraw(c: Canvas) {
@@ -288,7 +290,7 @@ abstract class Stack(protected val s: Screen) : View(s) {
     }
 
     private fun card(c: Canvas, i: Int) {
-        val (back, ink) = Deck.cards[(i + shift) % Deck.cards.size]
+        val (back, ink) = dressOf(i)
         val lean = abs(sin(Math.toRadians(turn.toDouble()))).toFloat() * width / 2 + 2 * d
         val end = if (i < last) minOf(height.toFloat(), maxOf(flat(i + 1), pin.toFloat()) + round + 24 * d) else height.toFloat()
         val lo = maxOf(0f, pivot - at / size - lean)

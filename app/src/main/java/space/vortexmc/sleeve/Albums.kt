@@ -27,6 +27,8 @@ class AlbumsView(s: Screen) : Stack(s) {
     private var albums: List<Album> = emptyList()
     /** What each card may show, starting with the cover that was chosen for it. */
     private var covers: List<List<Media>> = emptyList()
+    /** The colours of albums that have their own. */
+    private var dresses: List<Pair<Int, Int>?> = emptyList()
     private var pinned: Set<Long> = emptySet()
     private var showHidden = false
     private val pics = Pics(this)
@@ -64,6 +66,7 @@ class AlbumsView(s: Screen) : Stack(s) {
             val own = Prefs.cover(a.id).let { id -> if (id < 0) null else a.items.firstOrNull { it.id == id } }
             (listOfNotNull(own) + a.items.take(8)).distinctBy { it.id }
         }
+        dresses = albums.map { a -> Prefs.card(a.id)?.let(Deck::dress) }
         count = albums.size
         if (width > 0) { arrange(count); startGlide() }
         changed()
@@ -115,6 +118,7 @@ class AlbumsView(s: Screen) : Stack(s) {
 
     override fun heightOf(i: Int) = (title + tall).toInt()
     override fun keyOf(i: Int) = albums[i].id
+    override fun dressOf(i: Int) = dresses[i] ?: super.dressOf(i)
     override fun resized(wider: Boolean) { if (wider) arrange(albums.size) }
     override fun hit(card: Int, x: Float, y: Float) = card
     override fun visit(card: Int, see: (Int) -> Unit) = see(card)

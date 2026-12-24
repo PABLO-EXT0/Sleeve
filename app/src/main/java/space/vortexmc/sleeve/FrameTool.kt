@@ -77,9 +77,9 @@ class FrameTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_frame, "Frame") {
             c.translate((width - w * k) / 2, dp(8) + (dp(42) - h * k) / 2); c.scale(k, k)
             Frames.draw(c, SCENE, SCENE, f) {
                 c.save(); c.clipRect(0f, 0f, SCENE, SCENE)
-                p.color = Deck.cards[3].first; c.drawRect(0f, 0f, SCENE, SCENE, p)
+                p.color = Deck.original[3]; c.drawRect(0f, 0f, SCENE, SCENE, p)
                 p.color = ed.colors.mark; c.drawCircle(SCENE * 0.68f, SCENE * 0.34f, SCENE * 0.14f, p)
-                p.color = Deck.cards[0].first; c.drawCircle(SCENE * 0.3f, SCENE * 1.25f, SCENE * 0.7f, p)
+                p.color = Deck.original[0]; c.drawCircle(SCENE * 0.3f, SCENE * 1.25f, SCENE * 0.7f, p)
                 c.restore()
             }
             c.restore()

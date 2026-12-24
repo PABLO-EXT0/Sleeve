@@ -36,6 +36,8 @@ class MediaGrid(s: Screen) : Stack(s) {
     var picking = false; private set
     /** Keeps selection mode on with nothing selected, while photos are being chosen for a new album. */
     private var sticky = false
+    /** For picking just one photo: a long press is the same as a tap. */
+    var choosing = false
 
     private var sections: (Int) -> Sections = { Sections.DAY }
     private val pics = Pics(this)
@@ -115,8 +117,8 @@ class MediaGrid(s: Screen) : Stack(s) {
         // Cards keep their colour when a new day appears above them.
         if (old.cards.isNotEmpty() && next.cards.isNotEmpty()) {
             val at = next.cards.take(60).indexOfFirst { it.key == old.cards[0].key }
-            if (at >= 0) shift = Math.floorMod(shift - at, 10)
-            else old.cards.take(60).indexOfFirst { it.key == next.cards[0].key }.let { if (it > 0) shift = (shift + it) % 10 }
+            if (at >= 0) shift = Math.floorMod(shift - at, Deck.LAP)
+            else old.cards.take(60).indexOfFirst { it.key == next.cards[0].key }.let { if (it > 0) shift = (shift + it) % Deck.LAP }
         }
         rows = next
         if (picked.isNotEmpty()) {
@@ -241,6 +243,7 @@ class MediaGrid(s: Screen) : Stack(s) {
     private var before: Set<Long> = emptySet()
 
     override fun hold(id: Int): Boolean {
+        if (choosing) { tap(id); return false }
         val card = id - rows.items.size
         if (card >= 0) { flip(card); return false }
         before = HashSet(picked)
