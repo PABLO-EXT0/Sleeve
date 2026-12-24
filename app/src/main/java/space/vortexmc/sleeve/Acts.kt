@@ -36,6 +36,7 @@ object Acts {
         Act("lock", "Move to Locked", R.drawable.ic_lock, short = "Lock") { s, l, done -> s.lock(l, done) },
         Act("compare", "Compare", R.drawable.ic_compare, { it.size == 2 && it.none(Media::video) }) { s, l, done -> CompareActivity.open(s, l); done() },
         Act("collage", "Collage", R.drawable.ic_layout, CollageActivity::fits) { s, l, done -> CollageActivity.open(s, l); done() },
+        Act("join", "Join into one long picture", R.drawable.ic_join, JoinActivity::fits, short = "Join") { s, l, done -> JoinActivity.open(s, l); done() },
         Act("lookcopy", "Copy colors", R.drawable.ic_filter, one(Edits::edited), short = "Colors") { s, l, _ -> Edits.copyLook(s, l[0]) },
         Act("lookpaste", "Paste colors", R.drawable.ic_paste, { Edits.hasLook && photos(it) }, short = "Paste") { s, l, done -> Edits.paste(s, l.filter { !it.video }, done) },
         Act("original", "Back to original", R.drawable.ic_revert, one(Edits::edited), short = "Original") { s, l, _ -> Edits.revert(s, l[0]) },
