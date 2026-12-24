@@ -2,7 +2,6 @@ package space.vortexmc.sleeve
 
 import android.app.Activity
 import android.app.PendingIntent
-import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.media.MediaScannerConnection
@@ -80,18 +79,7 @@ class Actions(private val s: Screen) {
     fun favorite(items: List<Media>, on: Boolean = !items.all { it.favorite }, done: () -> Unit = {}) =
         request(items.map { it.uri }, { MediaStore.createFavoriteRequest(resolver, it, on) }) { Library.refreshSoon(); done() }
 
-    fun share(items: List<Media>) {
-        val uris = ArrayList(items.map { it.uri })
-        val type = when { items.all { it.video } -> "video/*"; items.none { it.video } -> "image/*"; else -> "*/*" }
-        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
-        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)).apply {
-            setType(if (uris.size == 1) items[0].mime else type)
-            clipData = ClipData.newUri(resolver, "Photos", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try { s.startActivity(Intent.createChooser(send, null)) }
-        catch (e: RuntimeException) { s.notice("That's too many to share at once. Try fewer.") }
-    }
+    fun share(items: List<Media>) = Sharing.send(s, items)
 
     // Moving and copying
 

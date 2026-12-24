@@ -1,15 +1,19 @@
 package space.vortexmc.sleeve
 
 import android.content.Intent
+import android.view.View
 
 /**
  * Something that can be done with photos. The bar under a photo, the bar while selecting and their More sheets are all made
  * from this one list. [on] tells if it fits these items, and [run] calls its last argument once they need no selection any more.
  */
-class Act(
-    val key: String, val label: String, val icon: Int, val on: (List<Media>) -> Boolean = { true },
-    val detail: String? = null, val run: (Screen, List<Media>, () -> Unit) -> Unit,
-)
+open class Act(
+    val key: String, open val label: String, val icon: Int, val on: (List<Media>) -> Boolean = { true },
+    open val detail: String? = null, val run: (Screen, List<Media>, () -> Unit) -> Unit,
+) {
+    /** Last touches on the button of this action in a bar. */
+    open fun dress(s: Screen, button: View) {}
+}
 
 object Acts {
     private fun one(fits: (Media) -> Boolean = { true }) = { l: List<Media> -> l.size == 1 && fits(l[0]) }
@@ -18,6 +22,8 @@ object Acts {
     /** In the order the More sheet shows them. */
     val all = listOf(
         Act("share", "Share", R.drawable.ic_share) { s, l, _ -> s.actions.share(l) },
+        OneTap,
+        Act("smaller", "Share smaller", R.drawable.ic_resize, photos) { s, l, _ -> smaller(s, l) },
         Act("favorite", "Favorite", R.drawable.ic_heart) { s, l, done -> s.actions.favorite(l, done = done) },
         Act("edit", "Edit", R.drawable.ic_edit, one { !it.video }) { s, l, _ -> s.edit(l[0]) },
         Act("delete", "Delete", R.drawable.ic_trash) { s, l, done -> s.actions.trash(l, done) },
@@ -31,6 +37,7 @@ object Acts {
         Act("cover", "Use as album cover", R.drawable.ic_albums, one()) { s, l, done ->
             Prefs.cover(l[0].bucketId, l[0].id); done(); s.notice("Cover of ${l[0].bucket} changed"); Library.changed()
         },
+        Act("pdf", "Make a PDF", R.drawable.ic_pdf, photos) { s, l, _ -> PdfActivity.open(s, l) },
         Act("wallpaper", "Set as wallpaper", R.drawable.ic_photos, one { !it.video }) { s, l, _ -> s.actions.setAs(l[0]) },
         Act("editwith", "Edit in another app", R.drawable.ic_crop, one { !it.video }) { s, l, _ -> s.actions.editWith(l[0]) },
         Act("openwith", "Open with another app", R.drawable.ic_share, one()) { s, l, _ -> s.actions.openWith(l[0]) },

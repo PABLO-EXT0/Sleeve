@@ -17,6 +17,7 @@ import android.provider.MediaStore.Files.FileColumns
 import android.util.Log
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
@@ -27,6 +28,7 @@ class App : Application() {
         Prefs.init(this)
         Library.init(this)
         Edits.init(this)
+        Sharing.tidy(this)
         Thumbs.warm(this)
     }
 }
@@ -60,6 +62,22 @@ object Prefs {
     var albumSort: String
         get() = p.getString("albumSort", "recent")!!
         set(v) = p.edit().putString("albumSort", v).apply()
+
+    /** Whether shared copies leave out where they were taken. */
+    var hidePlace: Boolean
+        get() = p.getBoolean("hidePlace", false)
+        set(v) = p.edit().putBoolean("hidePlace", v).apply()
+    /** The app for one-tap send, and its name. */
+    var sendTo: Pair<String, String>?
+        get() = p.getString("sendTo", null)?.let { it to p.getString("sendName", "")!! }
+        set(v) = p.edit().putString("sendTo", v?.first).putString("sendName", v?.second).apply()
+    /** Page size and margin for PDFs. */
+    var paper: Paper
+        get() = Paper.entries.getOrNull(p.getInt("paper", -1)) ?: if (Locale.getDefault().country in setOf("US", "CA", "MX")) Paper.LETTER else Paper.A4
+        set(v) = p.edit().putInt("paper", v.ordinal).apply()
+    var margin: Boolean
+        get() = p.getBoolean("margin", true)
+        set(v) = p.edit().putBoolean("margin", v).apply()
 
     fun sort(source: String) = Sort.entries.firstOrNull { it.name == p.getString("sort:$source", null) } ?: Sort.NEWEST
     fun sort(source: String, s: Sort) = p.edit().putString("sort:$source", s.name).apply()

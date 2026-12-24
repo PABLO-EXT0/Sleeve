@@ -406,7 +406,7 @@ class ViewerActivity : Screen() {
         if (ground == 1f) showBars()
     }
 
-    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id } }
+    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id; fillTools(it) } }
 
     private var toolsFor: Any? = null
 
@@ -414,14 +414,14 @@ class ViewerActivity : Screen() {
     private fun fillTools(m: Media) {
         if (source == null || source == "trash") return
         val bar = Acts.bar(m)
-        val key = bar.map { it.key } to m.favorite
+        val key = bar.map { it.key to it.label } to m.favorite
         if (key == toolsFor) return
         toolsFor = key
         tools.removeAllViews()
         fun add(icon: Int, label: String, spoken: String = label, tap: (Media) -> Unit) =
-            tools.addView(tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22); contentDescription = spoken })
+            tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22); contentDescription = spoken }.also(tools::addView)
         for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }
-        else add(a.icon, a.label) { a.run(this, listOf(it)) {} }
+        else a.dress(this, add(a.icon, a.label) { a.run(this, listOf(it)) {} })
         add(R.drawable.ic_menu, "More") { x -> Acts.more(this, x.name, listOf(x), bar.map { it.key }) }
     }
 
