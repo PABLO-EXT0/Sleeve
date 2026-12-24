@@ -1,0 +1,21 @@
+package space.vortexmc.sleeve
+
+import android.os.Build
+
+/** The Settings sheet. */
+fun MainActivity.settings() {
+    val s = Sheet(this, "Settings")
+    if (tab == 2) s.item("Sort albums", R.drawable.ic_sort) { sortAlbums() }
+    s.note("Photos")
+    s.item("Show screenshots in Photos too", on = Prefs.screenshotsInPhotos) { Prefs.screenshotsInPhotos = !Prefs.screenshotsInPhotos; fill() }
+    if (Build.VERSION.SDK_INT >= 31) s.item(
+        "Delete and move without asking",
+        detail = if (actions.silent) "On. Deleted items still go to the trash first." else "Turn on Media management for Sleeve, so Android stops asking every time.",
+        on = actions.silent,
+    ) { actions.askForSilence() }
+    s.note("Sharing")
+    s.item("Remove location when sharing", detail = "Sends copies that don't show where they were taken.", on = Prefs.hidePlace) { Prefs.hidePlace = !Prefs.hidePlace }
+    s.item("One-tap send", detail = Prefs.sendTo?.second ?: "Choose your favorite app") { OneTap.choose(this) }
+    s.note("Sleeve ${packageManager.getPackageInfo(packageName, 0).versionName}, test version")
+    s.show()
+}

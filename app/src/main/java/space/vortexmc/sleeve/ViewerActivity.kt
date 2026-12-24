@@ -61,7 +61,6 @@ class ViewerActivity : Screen() {
     private lateinit var focusButton: LinearLayout
     private lateinit var strip: Strip
     private lateinit var tools: LinearLayout
-    private var heart: LinearLayout? = null
 
     private var list: List<Media> = emptyList()
     private var source: String? = null
@@ -322,15 +321,7 @@ class ViewerActivity : Screen() {
                 add(R.drawable.ic_info, "Details") { details() }
                 add(R.drawable.ic_trash, "Delete for good") { actions.erase(listOf(it)) }
             }
-            else -> {
-                add(R.drawable.ic_share, "Share") { actions.share(listOf(it)) }
-                heart = add(R.drawable.ic_heart, "Favorite") { actions.favorite(listOf(it)) }
-                add(R.drawable.ic_edit, "Edit") {
-                    if (it.video) actions.choose(listOf(it), true) else editor.launch(Intent(this, EditorActivity::class.java).putExtra("id", it.id))
-                }.tag = "edit"
-                add(R.drawable.ic_trash, "Delete") { actions.trash(listOf(it)) }
-                add(R.drawable.ic_menu, "More") { more(it) }
-            }
+            else -> {}
         }
         for (x in listOf(head, strip, playback.bar, tools)) root.addView(x, FrameLayout.LayoutParams(-1, -2))
         for (x in panels) { x.alpha = 0f; if (x.visibility == View.VISIBLE) x.visibility = View.INVISIBLE }
@@ -408,40 +399,33 @@ class ViewerActivity : Screen() {
         val kind = if (m.expires > 0) "Removed " + DateUtils.getRelativeTimeSpanString(m.expires, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else m.bucket
         place.text = listOfNotNull(kind.ifEmpty { null }, if (source == null) null else "${pager.currentItem + 1} of ${list.size}").joinToString(", ")
         place.visibility = if (place.text.isEmpty()) View.GONE else View.VISIBLE
-        fun LinearLayout.set(icon: Int, label: String, spoken: String = label) {
-            (getChildAt(0) as ImageView).setImageResource(icon); (getChildAt(1) as TextView).text = label; contentDescription = spoken
-        }
-        heart?.set(if (m.favorite) R.drawable.ic_heart_on else R.drawable.ic_heart, "Favorite", if (m.favorite) "Remove from favorites" else "Favorite")
-        tools.findViewWithTag<LinearLayout>("edit")?.let { if (m.video) it.set(R.drawable.ic_move, "Move") else it.set(R.drawable.ic_edit, "Edit") }
+        fillTools(m)
         pages().forEach { it.awake(it.media == m) }
         playback.show()
         page()?.let(::zoomMoved)
         if (ground == 1f) showBars()
     }
 
-    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id } }
+    override fun onResume() { super.onResume(); now()?.let { lastSeen = it.id; fillTools(it) } }
 
-    private fun more(m: Media) {
-        val s = Sheet(this, m.name)
-        if (!m.video) {
-            s.item("Move to album", R.drawable.ic_move) { actions.choose(listOf(m), true) }
-        }
-        s.item("Copy to album", R.drawable.ic_copy) { actions.choose(listOf(m), false) }
-        if (Edits.edited(m)) {
-            s.item("Copy colors", R.drawable.ic_filter) { Edits.copyLook(this, m) }
-            s.item("Back to original", R.drawable.ic_revert) { Edits.revert(this, m) }
-        }
-        if (m.canRotate) s.item("Rotate", R.drawable.ic_rotate) { actions.rotate(m) {} }
-        s.item("Rename", R.drawable.ic_text) { actions.rename(m) }
-        s.item("Use as album cover", R.drawable.ic_albums) { Prefs.cover(m.bucketId, m.id); notice("Cover of ${m.bucket} changed"); Library.changed() }
-        if (!m.video) {
-            s.item("Set as wallpaper", R.drawable.ic_photos) { actions.setAs(m) }
-            s.item("Edit in another app", R.drawable.ic_crop) { actions.editWith(m) }
-        }
-        s.item("Open with another app", R.drawable.ic_share) { actions.openWith(m) }
-        s.item("Details", R.drawable.ic_info) { details() }
-        s.show()
+    private var toolsFor: Any? = null
+
+    /** The chosen buttons that fit this photo. */
+    private fun fillTools(m: Media) {
+        if (source == null || source == "trash") return
+        val bar = Acts.bar(m)
+        val key = bar.map { it.key to it.label } to m.favorite
+        if (key == toolsFor) return
+        toolsFor = key
+        tools.removeAllViews()
+        fun add(icon: Int, label: String, spoken: String = label, tap: (Media) -> Unit) =
+            tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22); contentDescription = spoken }.also(tools::addView)
+        for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }
+        else a.dress(this, add(a.icon, a.label) { a.run(this, listOf(it)) {} })
+        add(R.drawable.ic_menu, "More") { x -> Acts.more(this, x.name, listOf(x), bar.map { it.key }) }
     }
+
+    fun openEditor(m: Media) = editor.launch(Intent(this, EditorActivity::class.java).putExtra("id", m.id))
 
     fun details() { now()?.let { showDetails(it, uri(it)) } }
 

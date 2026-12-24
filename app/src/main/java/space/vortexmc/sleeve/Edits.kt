@@ -133,13 +133,13 @@ object Edits {
         true
     } catch (e: SecurityException) { false }
 
-    /** Keeps the date, camera and place of the original. */
-    private fun details(c: Context, m: Media, to: File) = try {
+    /** Keeps the date, camera and [place] of the original. */
+    fun details(c: Context, m: Media, to: File, place: Boolean = true) = try {
         val resolver = c.contentResolver
         val from = try { MediaStore.setRequireOriginal(m.uri).also { resolver.openInputStream(it)!!.close() } } catch (e: Exception) { m.uri }
         val old = resolver.openInputStream(from)!!.use { ExifInterface(it) }
         ExifInterface(to).apply {
-            TAGS.forEach { t -> old.getAttribute(t)?.let { setAttribute(t, it) } }
+            TAGS.forEach { t -> if (place || !t.startsWith("GPS")) old.getAttribute(t)?.let { setAttribute(t, it) } }
             if (old.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null) setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(m.taken))
             saveAttributes()
         }

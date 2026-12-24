@@ -160,7 +160,7 @@ abstract class GridScreen : Screen() {
                 items.isEmpty() -> "Select photos"
                 else -> String.format(Locale.getDefault(), "%,d selected, %s", items.size, bytes(items.sumOf { it.size }))
             }
-            fillTools(g, items)
+            fillTools(g)
         }
         if (on == pickingShown) return
         pickingShown = on
@@ -171,9 +171,8 @@ abstract class GridScreen : Screen() {
         fit()
     }
 
-    private fun fillTools(g: MediaGrid, picked: List<Media>) {
-        val paste = newAlbum == null && source != "trash" && Edits.hasLook && picked.any { !it.video }
-        val key = "$source $newAlbum $paste"
+    private fun fillTools(g: MediaGrid) {
+        val key = "$source $newAlbum"
         if (key == toolsFor) return
         toolsFor = key
         tools.removeAllViews()
@@ -193,18 +192,16 @@ abstract class GridScreen : Screen() {
             add(R.drawable.ic_restore, "Restore") { actions.restore(it, stop) }
             add(R.drawable.ic_trash, "Delete for good") { actions.erase(it, stop) }
         } else {
-            add(R.drawable.ic_share, "Share") { actions.share(it) }
-            add(R.drawable.ic_heart, "Favorite") { actions.favorite(it, done = stop) }
-            if (paste) add(R.drawable.ic_paste, "Paste colors") { items ->
-                items.filter { !it.video }.let { if (it.isEmpty()) notice("Colors can only be pasted on photos") else Edits.paste(this, it, stop) }
-            }
+            fun act(key: String) = Acts[key]!!.let { a -> add(a.icon, a.label) { a.run(this, it, stop) } }
+            act("share"); act("favorite")
             add(R.drawable.ic_albums, "Album") { items ->
                 Sheet(this, Actions.count(items.size))
                     .item("Move to album", R.drawable.ic_move) { actions.choose(items, true, stop) }
                     .item("Copy to album", R.drawable.ic_copy) { actions.choose(items, false, stop) }
                     .show()
             }
-            add(R.drawable.ic_trash, "Delete") { actions.trash(it, stop) }
+            act("delete")
+            add(R.drawable.ic_menu, "More") { Acts.more(this, Actions.count(it.size), it, setOf("share", "favorite", "move", "copy", "delete"), stop) }
         }
     }
 
@@ -247,7 +244,7 @@ class MainActivity : GridScreen() {
     private lateinit var screens: MediaGrid
     private lateinit var albums: AlbumsView
     private lateinit var titles: List<Headline>
-    private var tab = 0
+    var tab = 0; private set
     private var ready = false
     override lateinit var pages: List<Tab>
     override lateinit var nav: LinearLayout
@@ -345,7 +342,7 @@ class MainActivity : GridScreen() {
     }
 
     /** Only the tab in front is kept up to date. The others catch up when they are opened. */
-    private fun fill() {
+    fun fill() {
         when (tab) {
             0 -> photos.show(Library.source("photos")) { Library.sections("photos", it) }
             1 -> screens.show(Library.source("screens")) { Library.sections("screens", it) }
@@ -358,19 +355,7 @@ class MainActivity : GridScreen() {
         }
     }
 
-    private fun settings() {
-        val s = Sheet(this, "Settings")
-        if (tab == 2) s.item("Sort albums", R.drawable.ic_sort) { albums.sortMenu() }
-        s.note("Photos")
-        s.item("Show screenshots in Photos too", on = Prefs.screenshotsInPhotos) { Prefs.screenshotsInPhotos = !Prefs.screenshotsInPhotos; fill() }
-        if (Build.VERSION.SDK_INT >= 31) s.item(
-            "Delete and move without asking",
-            detail = if (actions.silent) "On. Deleted items still go to the trash first." else "Turn on Media management for Sleeve, so Android stops asking every time.",
-            on = actions.silent,
-        ) { actions.askForSilence() }
-        s.note("Sleeve ${packageManager.getPackageInfo(packageName, 0).versionName}, test version")
-        s.show()
-    }
+    fun sortAlbums() = albums.sortMenu()
 
     override fun onResume() {
         super.onResume()

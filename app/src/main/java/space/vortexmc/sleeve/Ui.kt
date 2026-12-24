@@ -164,7 +164,7 @@ fun View.insets(block: (l: Int, t: Int, r: Int, b: Int) -> Unit) {
 
 /** A cream sheet of choices that slides up from the bottom. Anything added to [list] by hand should be [Colors.ink] too. */
 class Sheet(private val s: Screen, title: String? = null) {
-    private val dialog = Dialog(s, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+    val dialog = Dialog(s, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
     val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
 
     init {
