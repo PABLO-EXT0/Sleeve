@@ -36,6 +36,7 @@ object Acts {
         Act("original", "Back to original", R.drawable.ic_revert, one(Edits::edited)) { s, l, _ -> Edits.revert(s, l[0]) },
         Act("rotate", "Rotate", R.drawable.ic_rotate, one { it.canRotate }) { s, l, _ -> s.actions.rotate(l[0]) {} },
         Act("rename", "Rename", R.drawable.ic_text, one()) { s, l, _ -> s.actions.rename(l[0]) },
+        Act("note", "Note", R.drawable.ic_note, one()) { s, l, done -> s.writeNote(l[0], done) },
         Act("cover", "Use as album cover", R.drawable.ic_albums, one()) { s, l, done ->
             Prefs.cover(l[0].bucketId, l[0].id); done(); s.notice("Cover of ${l[0].bucket} changed"); Library.changed()
         },

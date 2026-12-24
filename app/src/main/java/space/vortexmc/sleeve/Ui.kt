@@ -295,7 +295,7 @@ fun Activity.notice(message: String, action: String? = null, tap: () -> Unit = {
         setOnClickListener { root.removeView(bar); tap() }
     })
     // Screens with a floating bar have the notice right above it.
-    val dock = root.findViewWithTag<View>("dock")?.takeIf { it.isShown && it.height > 0 }
+    val dock = root.findViewWithTag<View>("dock")?.takeIf { it.visibility != View.GONE && it.height > 0 }
     val low = ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
     root.addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
         setMargins(dp(12), 0, dp(12), if (dock != null) root.height - dock.top + dp(10) else low + dp(76))

@@ -41,6 +41,7 @@ fun Screen.showDetails(m: Media, uri: Uri) = Previews.slow.execute {
                 addView(text(value, 15f, colors.ink).apply { setTextIsSelectable(true) }, LinearLayout.LayoutParams(0, -2, 1f))
             })
         }
+        line("Note", Notes.text(m))
         if (m.taken > 0) line("Date", DateUtils.formatDateTime(this, m.taken, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY))
         if (m.video) line("Length", clock(m.duration))
         if (m.width > 0) line("Dimensions", "${m.width} x ${m.height}" + if (m.video) "" else String.format(Locale.US, "  (%.1f MP)", m.width.toLong() * m.height / 1e6))

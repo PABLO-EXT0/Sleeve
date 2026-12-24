@@ -8,6 +8,8 @@ fun MainActivity.settings() {
     if (tab == 2) s.item("Sort albums", R.drawable.ic_sort) { sortAlbums() }
     s.note("Photos")
     s.item("Show screenshots in Photos too", on = Prefs.screenshotsInPhotos) { Prefs.screenshotsInPhotos = !Prefs.screenshotsInPhotos; fill() }
+    val tray = Slot.live()
+    s.item("Swipe up albums", detail = if (tray.isEmpty()) "Pick up to four. Then swipe a photo up to move it into one." else tray.joinToString(", ") { it.name }) { pickTray() }
     if (Build.VERSION.SDK_INT >= 31) s.item(
         "Delete and move without asking",
         detail = if (actions.silent) "On. Deleted items still go to the trash first." else "Turn on Media management for Sleeve, so Android stops asking every time.",

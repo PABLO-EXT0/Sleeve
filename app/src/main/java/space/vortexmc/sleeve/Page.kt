@@ -239,7 +239,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
     fun place() {
         val m = media ?: return
         if (width == 0) return
-        v.area(m.video, scratch); fit(scratch, box)
+        v.area(m, scratch); fit(scratch, box)
         if (v.focus > 0) { card.set(box); scratch.set(0f, 0f, width.toFloat(), height.toFloat()); fit(scratch, whole); mix(card, whole, v.focus, box) }
         val w = box.width() * zoom; val h = box.height() * zoom
         cx = cx.coerceIn(low(w, box.width(), box.centerX(), width), high(w, box.width(), box.centerX(), width))
@@ -259,7 +259,7 @@ class Page(private val v: ViewerActivity) : FrameLayout(v) {
         clip.addRoundRect(seen, round, round, Path.Direction.CW)
 
         tiles?.let { z ->
-            v.area(false, scratch)
+            v.area(null, scratch)
             z.setPadding(scratch.left.toInt(), scratch.top.toInt(), width - scratch.right.toInt(), height - scratch.bottom.toInt())
             z.alpha = if (flying) 0f else 1f
             if (z.isReady && !flying) {
