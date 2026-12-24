@@ -1,6 +1,7 @@
 package space.vortexmc.sleeve
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.os.Looper
@@ -88,7 +89,7 @@ class ViewerTest {
     @Test fun zoomsWithTheScreenToItself() {
         open(photos(), 2)
         val card = RectF(a.page()!!.seen)
-        assertEquals(14 * d, card.left, 1f)
+        assertEquals("The whole width", 0f, card.left, 1f); assertEquals(0f, a.page()!!.round)
         touch(MotionEvent.ACTION_DOWN, 180f, 400f)
         touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 180f, 400f, 220f, 400f)
         for (i in 1..10) touch(MotionEvent.ACTION_MOVE, 180f - i * 10, 400f, 220f + i * 10, 400f)
@@ -105,7 +106,7 @@ class ViewerTest {
 
     @Test fun pullingLeavesFocusFirst() {
         open(photos(), 2)
-        Shots.tap(a, "Focus"); pass(800)
+        tap(200f, 400f); pass(1000)
         assertEquals(1f, a.focus); assertEquals(0f, a.page()!!.seen.left, 1f)
         shot("focus")
         drag(200f, 300f, 220f, 520f)
@@ -127,6 +128,34 @@ class ViewerTest {
         assertEquals(list[0], a.now())
         library(emptyList()); Library.changed(); pass(1000)
         assertTrue(a.isFinishing)
+    }
+
+    private fun button(label: String) = Shots.find(a.window.decorView) { it.contentDescription == label && it.hasOnClickListeners() }!!
+
+    @Test fun aTapHidesTheBarsAndAnotherBringsThemBack() {
+        open(photos(), 2)
+        val rest = RectF(a.page()!!.seen)
+        assertTrue("Under the top bar", rest.top >= button("Back").height)
+        assertEquals(View.VISIBLE, button("Back").visibility)
+        tap(200f, 400f); pass(1000)
+        assertEquals(1f, a.focus); assertEquals(View.INVISIBLE, button("Back").visibility)
+        assertEquals("In the middle of the screen", stage.height / 2f, a.page()!!.seen.centerY(), 2f)
+        shot("focus-tap")
+        tap(200f, 400f); pass(1000)
+        assertEquals(0f, a.focus); assertEquals(View.VISIBLE, button("Back").visibility); assertEquals(rest, a.page()!!.seen)
+    }
+
+    @Test fun theVideoButtons() {
+        open(photos(video = 3), 3)
+        for (label in listOf("Back 10 seconds", "Ahead 10 seconds", "Turn the screen", "Fill the screen")) assertTrue(label, button(label).isShown)
+        assertTrue(a.page()!!.seen.bottom < a.playback.bar.top)
+        button("Turn the screen").performClick(); pass(100)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, a.requestedOrientation)
+        button("Fill the screen").performClick(); pass(500)
+        assertTrue(a.playback.filled)
+        shot("video-fill-on")
+        drag(100f, 300f, 300f, 300f)
+        assertEquals("A photo gives the rotation back", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, a.requestedOrientation)
     }
 
     @Test fun turnsWithThePhone() {
