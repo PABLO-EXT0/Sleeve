@@ -31,12 +31,16 @@ data class Media(
     val expires: Long = 0,
 ) {
     val uri: Uri
-        get() = ContentUris.withAppendedId(
+        get() = if (locked) Uri.fromParts("locked", "$id", null) else ContentUris.withAppendedId(
             if (video) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume), id
         )
+    /** It is in the locked album, where only this app can read it. */
+    val locked get() = volume == LOCKED
     val screenshot = bucket.contains("screenshot", true) || path.contains("screenshots", true)
     val animated: Boolean get() = mime == "image/gif" || mime == "image/webp"
     val canRotate: Boolean get() = mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
+
+    companion object { const val LOCKED = "locked" }
 }
 
 class Album(val id: Long, val items: List<Media>) {

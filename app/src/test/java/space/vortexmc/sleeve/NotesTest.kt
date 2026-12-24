@@ -63,6 +63,20 @@ class NotesTest {
         assertEquals("Blue door", Notes.text(moved.copy(id = 12))); assertFalse(Notes.has(moved))
     }
 
+    @Test fun lockedPhotosTakeTheirNotesWithThem() {
+        val m = media(1); val other = media(2)
+        Notes.write(m, "Secret"); Notes.write(other, "Stays")
+        // The library may notice first that the photo has gone.
+        Notes.check(listOf(other), emptyList(), here)
+        val taken = Notes.about(setOf(1L)); Notes.drop(taken); again()
+        assertFalse("Nothing of it may be left outside", file.readText().contains("Secret")); assertTrue(Notes.has(other))
+        // It comes back under a new number.
+        Notes.give(taken.map { it.put("id", 7L) }); again()
+        assertEquals("Secret", Notes.text(media(7, m.name, m.size)))
+        Notes.check(listOf(other, media(7, m.name, m.size)), emptyList(), here)
+        assertEquals("Secret", Notes.text(media(7, m.name, m.size)))
+    }
+
     @Test fun aNoteForAReusedNumberKeepsTheOldOne() {
         val old = media(1); val new = media(1, "new.jpg", 50)
         Notes.write(old, "Old"); Notes.write(new, "New"); again()

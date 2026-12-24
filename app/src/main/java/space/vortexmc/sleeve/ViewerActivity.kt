@@ -91,6 +91,7 @@ class ViewerActivity : Screen() {
         setUp()
         window.decorView.setBackgroundColor(Color.TRANSPARENT)
         source = intent.getStringExtra("source")
+        if (source == Locked.KEY) { if (!Locked.open) return finish(); Locked.guard(this, ::finish) }
         tile = home.also { home = null }
         root = Stage(this)
         pager = ViewPager2(this).apply { adapter = this@ViewerActivity.adapter; offscreenPageLimit = 1 }
@@ -154,8 +155,8 @@ class ViewerActivity : Screen() {
     }
 
     /** True for photos on this phone, which can be put into albums. */
-    val files get() = source != null && source != "trash"
-    fun uri(m: Media): Uri = if (m.id < 0) intent.data!! else m.uri
+    val files get() = source != null && source != "trash" && source != Locked.KEY
+    fun uri(m: Media): Uri = if (m.id == -1L) intent.data!! else m.uri
     fun now(): Media? = list.getOrNull(pager.currentItem)
     private val cards get() = pager.getChildAt(0) as RecyclerView
     fun page(): Page? = cards.findViewHolderForAdapterPosition(pager.currentItem)?.itemView as? Page
@@ -220,7 +221,7 @@ class ViewerActivity : Screen() {
 
     /** One more photo each way is made ready, so swiping quickly doesn't run into empty cards. */
     private fun ahead() {
-        for (d in intArrayOf(-2, 2)) list.getOrNull(pager.currentItem + d)?.let { if (it.id >= 0 && Previews.peek(it) == null) Previews.load(this, it, it.uri) }
+        for (d in intArrayOf(-2, 2)) list.getOrNull(pager.currentItem + d)?.let { if (it.id != -1L && Previews.peek(it) == null) Previews.load(this, it, it.uri) }
     }
 
     // How the cards lie
@@ -356,6 +357,12 @@ class ViewerActivity : Screen() {
                 add(R.drawable.ic_info, "Details") { details() }
                 add(R.drawable.ic_trash, "Delete for good") { actions.erase(listOf(it)) }
             }
+            Locked.KEY -> {
+                add(R.drawable.ic_unlock, "Move out") { release(listOf(it)) }
+                add(R.drawable.ic_share, "Share") { shareLocked(listOf(it)) }
+                add(R.drawable.ic_info, "Details") { details() }
+                add(R.drawable.ic_trash, "Delete") { eraseLocked(listOf(it)) }
+            }
             else -> {}
         }
         for (x in listOf(head, strip, playback.bar, note, tools)) root.addView(x, FrameLayout.LayoutParams(-1, -2))
@@ -464,7 +471,7 @@ class ViewerActivity : Screen() {
 
     /** The chosen buttons that fit this photo. */
     private fun fillTools(m: Media) {
-        if (source == null || source == "trash") return
+        if (!files) return
         val bar = Acts.bar(m, buttonRoom)
         val key = bar.map { it.key to it.short } to m.favorite
         if (key == toolsFor) return

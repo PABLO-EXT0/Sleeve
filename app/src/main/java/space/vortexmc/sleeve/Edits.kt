@@ -39,11 +39,13 @@ object Edits {
 
     fun init(c: Context) { file = File(c.filesDir, "edits.json") }
 
+    private fun of(o: JSONObject) = Record(o.getLong("id"), o.getString("name"), o.getLong("from"), o.getString("fromName"), o.getLong("fromSize"), Edit.of(o.getJSONObject("edit")))
+
     private fun read() = HashMap<Long, Record>().apply {
         try {
             if (file.exists()) JSONArray(file.readText()).let { a ->
                 for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
-                    put(o.getLong("id"), Record(o.getLong("id"), o.getString("name"), o.getLong("from"), o.getString("fromName"), o.getLong("fromSize"), Edit.of(o.getJSONObject("edit"))))
+                    of(o).let { put(it.id, it) }
                 }
             }
         } catch (e: Exception) { Log.w("Sleeve", "Reading saved edits failed", e) }
@@ -51,9 +53,23 @@ object Edits {
 
     private fun remember(r: Record) = synchronized(records) {
         records[r.id] = r
+        write()
+    }
+
+    private fun write() {
         val fresh = File(file.path + ".new")
         fresh.writeText(JSONArray().also { a -> records.values.forEach { a.put(it.json()) } }.toString())
         fresh.renameTo(file)
+    }
+
+    // The locked album takes the recipes of its photos with it and brings them back.
+
+    /** Recipes made from or for one of these photos. */
+    fun about(ids: Set<Long>): List<JSONObject> = synchronized(records) { records.values.filter { it.id in ids || it.from in ids }.map { it.json() } }
+    fun give(some: List<JSONObject>) = synchronized(records) { some.map(::of).forEach { records[it.id] = it }; write() }
+    fun drop(some: List<JSONObject>) = synchronized(records) {
+        val gone = some.map(::of).filter { o -> records[o.id]?.let { it.name == o.name && it.from == o.from } == true }
+        if (gone.isNotEmpty()) { gone.forEach { records.remove(it.id) }; write() }
     }
 
     private fun record(m: Media): Record? = synchronized(records) { records[m.id] }?.takeIf { it.name == m.name }

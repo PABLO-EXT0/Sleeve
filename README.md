@@ -2,6 +2,8 @@
 
 A fast photo and video gallery for Android 11 and newer. No internet permission, no AI, no accounts, no "memories".
 
+The goal and the rules are in [CLAUDE.md](CLAUDE.md). The plan, what is done and what comes next are in [docs/PLAN.md](docs/PLAN.md).
+
 ## Build
 
 Needs JDK 17 or newer and the Android SDK (platform 37).
@@ -43,6 +45,14 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `CoverActivity.kt` | Picks the photo on the front of an album. |
 | `ButtonsActivity.kt` | Chooses the buttons under a photo. |
 | `PreviewScreen.kt` | What those screens share: a preview that stays in sight, and things to drag into another order. |
+| `LockedActivity.kt`, `Gate.kt`, `LockedActs.kt` | The locked album: the keypad in front of it, the grid behind it, and moving photos in and out. |
+| `Locked.kt` | Opens the album with the PIN, locks it when the app leaves the screen, and lets the viewer read from it. |
+| `LockedStore.kt` | Its files and index, and what happens to them when moving is cut off at any point. |
+| `Seal.kt`, `LockedKeys.kt` | The encryption, the wrapped key, and the waits after wrong PINs. |
+
+### The locked album
+
+Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. Copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over. There is no way back from a forgotten PIN.
 
 Tests draw real pixels on the computer with Robolectric. The pictures land in `build/shots/`.
 

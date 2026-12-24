@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -34,12 +35,13 @@ class Actions(private val s: Screen) {
     private val resolver get() = s.applicationContext.contentResolver
 
     /** Android limits how many files one request can hold, so big selections go through in parts. */
-    private fun request(uris: List<Uri>, make: (List<Uri>) -> PendingIntent, refused: () -> Unit = {}, done: (List<Uri>) -> Unit) {
+    private fun request(uris: List<Uri>, make: (List<Uri>) -> PendingIntent, refused: () -> Unit = {}, always: () -> Unit = {}, done: (List<Uri>) -> Unit) {
         val parts = uris.chunked(1000)
         val granted = ArrayList<Uri>()
         fun next(i: Int) {
-            if (i == parts.size) { if (granted.isNotEmpty()) done(granted); return }
-            pending = { ok -> if (ok) { granted += parts[i]; next(i + 1) } else if (granted.isNotEmpty()) done(granted) else refused() }
+            fun end() { if (granted.isNotEmpty()) done(granted) else refused(); always() }
+            if (i == parts.size) return end()
+            pending = { ok -> if (ok) { granted += parts[i]; next(i + 1) } else end() }
             try {
                 launcher.launch(IntentSenderRequest.Builder(make(parts[i]).intentSender).build())
             } catch (e: Exception) {
@@ -47,7 +49,7 @@ class Actions(private val s: Screen) {
                 pending = null
                 s.notice("Android refused this change")
                 Library.refreshSoon()
-                refused()
+                refused(); always()
             }
         }
         next(0)
@@ -84,6 +86,9 @@ class Actions(private val s: Screen) {
             Library.refreshSoon(); done(); s.notice("Deleted ${count(ok.size)}")
         }
     }
+
+    /** Asks Android to delete the originals of photos that were locked, not to trash them. [then] is called whatever the answer was. */
+    fun remove(items: List<Media>, then: () -> Unit) = request(items.map { it.uri }, { MediaStore.createDeleteRequest(resolver, it) }, always = then) {}
 
     fun favorite(items: List<Media>, on: Boolean = !items.all { it.favorite }, done: () -> Unit = {}) =
         request(items.map { it.uri }, { MediaStore.createFavoriteRequest(resolver, it, on) }) { Library.refreshSoon(); done() }
@@ -219,13 +224,7 @@ class Actions(private val s: Screen) {
         MediaStore.setRequireOriginal(m.uri).also { resolver.openFileDescriptor(it, "r")!!.close() }
     } catch (e: Exception) { m.uri }
 
-    /** Publishes a new file and gives it the original's date, so it lands in the right place on the timeline. */
-    fun finish(uri: Uri, modified: Long) {
-        resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
-        resolver.query(uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0)?.let { File(it).setLastModified(modified); MediaScannerConnection.scanFile(s.applicationContext, arrayOf(it), null, null) }
-        }
-    }
+    fun finish(uri: Uri, modified: Long) = publish(s.applicationContext, uri, modified)
 
     fun rename(m: Media) {
         val dot = m.name.lastIndexOf('.').takeIf { it > 0 } ?: m.name.length
@@ -287,6 +286,16 @@ class Actions(private val s: Screen) {
         private val main = Handler(Looper.getMainLooper())
         /** Android only lets apps put photos and videos inside these folders. */
         fun allowed(path: String) = path.startsWith("DCIM/") || path.startsWith("Pictures/")
+
+        /** Publishes a new file and gives it the original's date, so it lands in the right place on the timeline. */
+        fun publish(c: Context, uri: Uri, modified: Long) {
+            val resolver = c.contentResolver
+            resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+            resolver.query(uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { q ->
+                if (q.moveToFirst()) q.getString(0)?.let { File(it).setLastModified(modified); MediaScannerConnection.scanFile(c, arrayOf(it), null, null) }
+            }
+        }
+
         fun count(n: Int) = if (n == 1) "1 item" else "$n items"
     }
 }

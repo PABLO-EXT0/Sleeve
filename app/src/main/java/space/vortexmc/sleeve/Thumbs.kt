@@ -60,6 +60,7 @@ object Thumbs {
             if (target.wanted != key) return@execute
             val b = cache.get(key) ?: make(resolver, m, px) ?: return@execute
             cache.put(key, b)
+            if (m.locked && !Locked.open) cache.remove(key)
             main.post { if (target.wanted == key) target.show(b, false) }
         }
     }
@@ -68,7 +69,7 @@ object Thumbs {
     internal var make: (ContentResolver, Media, Int) -> Bitmap? = ::cut
 
     private fun cut(resolver: ContentResolver, m: Media, px: Int): Bitmap? = try {
-        val src = resolver.loadThumbnail(m.uri, Size(px, px), CancellationSignal())
+        val src = if (m.locked) Locked.picture(m, px)!! else resolver.loadThumbnail(m.uri, Size(px, px), CancellationSignal())
         val side = minOf(src.width, src.height)
         val cut = Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
         val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -117,5 +118,7 @@ object Thumbs {
         } catch (e: Exception) { /* Nothing kept, or cut short. Thumbnails load the normal way. */ }
     }
 
+    fun drop(gone: (Long) -> Boolean) = cache.snapshot().keys.forEach { if (gone(it.id)) cache.remove(it) }
+    fun drop(c: Context, ids: Set<Long>) { drop(ids::contains); if (kept.isEmpty() || kept.any { it.id in ids }) { kept = emptyList(); file(c).delete() } }
     fun forget(c: Context) { file(c).delete(); cache.evictAll() }
 }
