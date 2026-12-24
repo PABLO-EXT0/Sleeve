@@ -12,11 +12,11 @@ import kotlin.math.hypot
 
 /**
  * Decides what a finger on the photo means. It sits above the pager, which would claim most touches: a sideways swipe is passed on,
- * and pulling, zooming, panning and tapping are handled here.
+ * and pulling, lifting, zooming, panning and tapping are handled here.
  */
 @SuppressLint("ViewConstructor")
 class Stage(private val v: ViewerActivity) : FrameLayout(v) {
-    private enum class Hold { NOTHING, PULL, PHOTO, OTHERS }
+    private enum class Hold { NOTHING, PULL, LIFT, PHOTO, OTHERS }
 
     private var hold = Hold.OTHERS
     private var tapping = false
@@ -38,10 +38,12 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); v.placeAll() }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (v.leaving) return true
+        if (v.leaving || v.filing.busy) { hold = Hold.OTHERS; free = false; return true }
+        if (v.filing.open) return overTray(e)
         val p = v.page() ?: return super.dispatchTouchEvent(e)
         val action = e.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
+            v.filing.hurry()
             speed?.recycle(); speed = VelocityTracker.obtain()
             x0 = e.x; y0 = e.y
             free = !v.onBars(e.x, e.y) && v.pager.scrollState == ViewPager2.SCROLL_STATE_IDLE
@@ -57,6 +59,11 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
         val end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
         when (hold) {
             Hold.PULL -> if (end) dropped(p, e) else v.pull(x0, y0, e.x - x0, e.y - y0)
+            Hold.LIFT -> if (end) {
+                speed?.computeCurrentVelocity(1000)
+                hold = Hold.OTHERS; free = false
+                v.filing.drop(e.x, e.y, speed?.yVelocity ?: 0f, action == MotionEvent.ACTION_UP)
+            } else v.filing.move(e.x, e.y)
             Hold.PHOTO -> if (end) {
                 speed?.computeCurrentVelocity(1000, 8000 * v.density)
                 p.release(speed?.xVelocity ?: 0f, speed?.yVelocity ?: 0f, midX, midY)
@@ -82,7 +89,26 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
         if (p.zoomed) {
             if (hypot(dx, dy) > slop) if (abs(dx) > abs(dy) && p.atEdge(dx)) hold = Hold.OTHERS else take(Hold.PHOTO, e)
         } else if (abs(dx) > slop && abs(dx) >= abs(dy)) hold = Hold.OTHERS
-        else if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx) * 1.2f) { take(Hold.PULL, e); x0 = e.x; y0 = e.y }
+        else if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx) * 1.2f) {
+            x0 = e.x; y0 = e.y
+            if (dy < 0 && v.filing.fits(p)) { take(Hold.LIFT, e); v.filing.begin(p, x0, y0) } else take(Hold.PULL, e)
+        }
+    }
+
+    private var onTray = false
+
+    /** The tray is open with the photo above it. The photo can be dragged on, and a touch anywhere else closes the tray. */
+    private fun overTray(e: MotionEvent): Boolean {
+        val action = e.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            hold = Hold.NOTHING; free = false; x0 = e.x; y0 = e.y; onTray = v.filing.tray.covers(e.y)
+            speed?.recycle(); speed = VelocityTracker.obtain()
+        }
+        if (onTray) return super.dispatchTouchEvent(e)
+        speed?.addMovement(e)
+        if (action == MotionEvent.ACTION_MOVE && hypot(e.x - x0, e.y - y0) > slop && v.filing.onPhoto(x0, y0)) { hold = Hold.LIFT; v.filing.grab(e.x, e.y) }
+        if (action == MotionEvent.ACTION_UP && hold == Hold.NOTHING) v.filing.back()
+        return true
     }
 
     private fun take(h: Hold, e: MotionEvent) {
@@ -120,7 +146,7 @@ class Stage(private val v: ViewerActivity) : FrameLayout(v) {
         val fast = 900 * v.density
         if (up && dy > 0 && vy > -fast / 3 && (dy > height / 8f || vy > fast)) v.letGo(p) else {
             v.settle()
-            if (up && v.focus == 0f && (dy < -height / 10f || vy < -fast)) v.details()
+            if (up && v.focus == 0f && !v.files && (dy < -height / 10f || vy < -fast)) v.details()
         }
     }
 }

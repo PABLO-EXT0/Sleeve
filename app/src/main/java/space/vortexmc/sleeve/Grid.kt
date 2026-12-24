@@ -108,7 +108,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         this.sections = sections
         val next = Rows.of(items, sections(columns), copyKey = Library::copyKey, dates = dates)
         note.visibility = if (items.isEmpty() && Library.loaded) VISIBLE else GONE
-        if (next.sameAs(rows)) return
+        if (next.sameAs(rows)) return invalidate() // Notes may have changed.
         val old = rows
         val hold = if (scroll > 0) anchor() else null
         remember()
@@ -303,7 +303,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         node.isSelected = m.id in picked
         node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK); node.isLongClickable = true
         val date = DateUtils.formatDateTime(context, m.taken, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR)
-        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + if (m.favorite) ", favorite" else ""
+        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + (if (m.favorite) ", favorite" else "") + if (Notes.has(m)) ", has a note" else ""
     }
 
     private val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"))
@@ -400,6 +400,11 @@ class MediaGrid(s: Screen) : Stack(s) {
             c.save(); c.translate(6 * d, w - 23 * d); c.scale(d * 0.7f, d * 0.7f)
             c.drawPath(heart, heartEdge); c.drawPath(heart, heartFill); c.restore()
         }
+        if (!tiny && Notes.has(m)) {
+            c.save(); c.translate((if (m.favorite) 25 else 6) * d, w - 23 * d); c.scale(d * 0.7f, d * 0.7f)
+            line.color = s.colors.ink; line.strokeWidth = 2f
+            c.drawPath(sheet, heartEdge); c.drawPath(sheet, heartFill); c.drawPath(written, line); c.restore()
+        }
         c.restore()
         if (picking || on > 0) {
             val dot = (if (tiny) 8 else 12) * d
@@ -436,6 +441,9 @@ class MediaGrid(s: Screen) : Stack(s) {
             moveTo(12f, 20f); cubicTo(3f, 14f, 3f, 6f, 8f, 5f); cubicTo(10f, 4.7f, 11.3f, 6f, 12f, 7.4f)
             cubicTo(12.7f, 6f, 14f, 4.7f, 16f, 5f); cubicTo(21f, 6f, 21f, 14f, 12f, 20f); close()
         }
+        /** The mark for a note, a small page with a folded corner. */
+        private val sheet = Path().apply { moveTo(6f, 4f); lineTo(18.5f, 4f); lineTo(18.5f, 15f); lineTo(13.5f, 20f); lineTo(6f, 20f); quadTo(4f, 20f, 4f, 18f); lineTo(4f, 6f); quadTo(4f, 4f, 6f, 4f); close() }
+        private val written = Path().apply { moveTo(7.5f, 9f); lineTo(15f, 9f); moveTo(7.5f, 13.5f); lineTo(12f, 13.5f) }
         private val heartFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1 }
         private val heartEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt(); style = Paint.Style.STROKE; strokeWidth = 3.5f }
     }

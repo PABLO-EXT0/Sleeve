@@ -27,6 +27,7 @@ class App : Application() {
         Prefs.init(this)
         Library.init(this)
         Edits.init(this)
+        Notes.init(this)
         Thumbs.warm(this)
     }
 }
@@ -60,6 +61,15 @@ object Prefs {
     var albumSort: String
         get() = p.getString("albumSort", "recent")!!
         set(v) = p.edit().putString("albumSort", v).apply()
+
+    /** The albums in the viewer's tray, as [Slot] writes them. */
+    var tray: List<Slot>
+        get() = p.getString("tray", null)?.lines()?.mapNotNull(Slot::of) ?: emptyList()
+        set(v) = p.edit().putString("tray", v.joinToString("\n")).apply()
+    /** How many photos were put into albums while Android asked each time. */
+    var filed: Int
+        get() = p.getInt("filed", 0)
+        set(v) = p.edit().putInt("filed", v).apply()
 
     fun sort(source: String) = Sort.entries.firstOrNull { it.name == p.getString("sort:$source", null) } ?: Sort.NEWEST
     fun sort(source: String, s: Sort) = p.edit().putString("sort:$source", s.name).apply()
@@ -131,6 +141,7 @@ object Library {
             // The first screenful is shown before the whole library has been read.
             if (!loaded && all.isEmpty()) publish(query(limit = 200), trash, false)
             publish(query(), query(trashed = true), true)
+            if (app.mayRead(all = true)) Notes.check(all, trash, MediaStore.getExternalVolumeNames(app))
             // Quiet albums and screenshots may fill the newest items, so what Photos shows is kept as well.
             val photos = source("photos")
             Snapshot.write(newest, Snapshot(photos.size, (photos.take(250) + all.take(100)).distinctBy { it.id }.sortedWith(order)))
@@ -202,7 +213,7 @@ object Library {
                 val id = key.substring(6).toLong()
                 Prefs.sort(key).apply(albums.firstOrNull { it.id == id }?.items ?: emptyList())
             }
-            key.startsWith("search:") -> Search.run(key.substring(7), seen)
+            key.startsWith("search:") -> Search.run(key.substring(7), seen, note = Notes::words)
             else -> emptyList()
         }
     }

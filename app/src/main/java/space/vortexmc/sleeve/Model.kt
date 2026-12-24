@@ -145,7 +145,7 @@ fun clock(ms: Long): String {
     else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
 }
 
-/** Plain search: every word has to match a date, a kind of file, an album or a file name. */
+/** Plain search: every word has to match a date, a kind of file, an album, a file name or a note. */
 object Search {
     private val months = Month.entries.flatMap { m ->
         val full = m.getDisplayName(TextStyle.FULL, Locale.ENGLISH).lowercase()
@@ -153,11 +153,14 @@ object Search {
         listOf(full to m, full.take(3) to m, own to m)
     }.toMap()
 
-    fun run(query: String, items: List<Media>, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): List<Media> {
+    /** [note] gives a photo's note in the form [Notes.plain] makes. */
+    fun run(
+        query: String, items: List<Media>, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone), note: (Media) -> String? = { null },
+    ): List<Media> {
         val words = query.lowercase().split(' ', ',').filter { it.isNotBlank() }
         if (words.isEmpty()) return emptyList()
         val hasMonth = words.any { it in months }
-        val tests = words.map { test(it, hasMonth, today) }
+        val tests = words.map { test(it, hasMonth, today, note) }
         val dated = words.any { it in months || it == "today" || it == "yesterday" || year(it) != null }
         return items.filter { m ->
             val date = if (dated) Instant.ofEpochMilli(m.taken).atZone(zone).toLocalDate() else today
@@ -167,8 +170,9 @@ object Search {
 
     private fun year(w: String) = w.toIntOrNull()?.takeIf { it in 1970..2100 }
 
-    private fun test(w: String, hasMonth: Boolean, today: LocalDate): (Media, LocalDate) -> Boolean {
-        val text = { m: Media -> m.name.contains(w, true) || m.bucket.contains(w, true) }
+    private fun test(w: String, hasMonth: Boolean, today: LocalDate, note: (Media) -> String?): (Media, LocalDate) -> Boolean {
+        val plain = Notes.plain(w).ifEmpty { w }
+        val text = { m: Media -> m.name.contains(w, true) || m.bucket.contains(w, true) || note(m)?.contains(plain) == true }
         val day = w.toIntOrNull()?.takeIf { hasMonth && it in 1..31 }
         return when {
             day != null -> { _, d -> d.dayOfMonth == day }
@@ -181,6 +185,7 @@ object Search {
             w == "screenshot" || w == "screenshots" -> { m, _ -> m.screenshot || text(m) }
             w == "gif" || w == "gifs" -> { m, _ -> m.mime == "image/gif" }
             w == "favorite" || w == "favorites" -> { m, _ -> m.favorite || text(m) }
+            w == "note" || w == "notes" -> { m, _ -> note(m) != null || text(m) }
             else -> { m, _ -> text(m) }
         }
     }
