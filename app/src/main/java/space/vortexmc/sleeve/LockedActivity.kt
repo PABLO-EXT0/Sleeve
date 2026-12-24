@@ -89,6 +89,7 @@ class LockedActivity : GridScreen() {
         gate.visibility = View.GONE
         gate.rest("", "")
         fill()
+        if (Locked.newHelp) notice("If you forget your ${name()}, the owner of this app can now help", "More") { explainHelp() }
     }
 
     private fun fill() {
@@ -121,8 +122,11 @@ class LockedActivity : GridScreen() {
         gate.explain("Locked", listOf(
             R.drawable.ic_hide to "Photos you move here leave the gallery. Other apps can't see them.",
             R.drawable.ic_lock to "They are kept only inside this app on this phone. They are not in any backup.",
-            R.drawable.ic_trash to "If this app is deleted with its data, or you forget the PIN, they are gone. Nobody can bring them back.",
-        ), "Choose a PIN") { choose(false, ::introduce, ::create) }
+        ) + (if (LockedKeys.owner == null) listOf(R.drawable.ic_trash to "If this app is deleted with its data, or you forget the PIN, they are gone. Nobody can bring them back.")
+        else listOf(
+            R.drawable.ic_trash to "If this app is deleted with its data, they are gone. Nobody can bring them back.",
+            R.drawable.ic_unlock to "If you forget the PIN, the owner of this app can help you unlock the album. They can't see your photos.",
+        )), "Choose a PIN") { choose(false, ::introduce, ::create) }
     }
 
     private fun create(pin: CharArray, letters: Boolean) {
@@ -140,7 +144,7 @@ class LockedActivity : GridScreen() {
         gate.ask(if (letters) "Choose a password" else "Choose a PIN", if (letters) "At least 4 characters. Longer is safer." else "At least 4 digits. 6 or more is safer.", letters,
             listOf((if (letters) "Use a PIN" else "Use a password") to { choose(!letters, back, null, then) })) { first ->
             step = { first.fill('\u0000'); choose(letters, back, null, then) }
-            gate.ask("Type it again", "Make sure you'll remember it. It can't be reset.", letters, emptyList()) { again ->
+            gate.ask("Type it again", if (LockedKeys.owner == null) "Make sure you'll remember it. It can't be reset." else "Make sure you'll remember it.", letters, emptyList()) { again ->
                 val same = first.contentEquals(again)
                 first.fill('\u0000')
                 if (same) then(again, letters) else { again.fill('\u0000'); choose(letters, back, "Those were different. Start again.", then) }
@@ -169,11 +173,7 @@ class LockedActivity : GridScreen() {
 
     /** Asks for the PIN until it is right. */
     private fun prove(text: String, touch: Boolean, check: (CharArray, (Locked.Answer) -> Unit) -> Unit, then: () -> Unit) {
-        val forgot = "Forgot your ${name()}?" to {
-            Sheet(this).apply {
-                list.addView(text("You could lose these photos. For something important, contact the owner of the app.", 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
-            }.show()
-        }
+        val forgot = "Forgot your ${name()}?" to ::forgot
         gate.ask("Locked", text, Locked.keys.words, if (touch) listOf(forgot, "Use fingerprint or face" to ::touch) else listOf(forgot)) { pin ->
             gate.enable(false); gate.say("Checking")
             check(pin) { a ->
@@ -187,6 +187,54 @@ class LockedActivity : GridScreen() {
             }
         }
         if (Locked.wait() > 0) hold(text)
+    }
+
+    // Forgotten
+
+    private fun Sheet.say(t: String) = list.addView(text(t, 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
+
+    private fun forgot() {
+        if (!Locked.keys.helped) return Sheet(this).apply { say("Only your ${name()} opens this album. Take your time. Wrong tries never delete anything.") }.show()
+        Sheet(this, "Forgot your ${name()}?").apply {
+            say("The owner of this app can help. Send them a request, and they send you a code that works once, only on this phone. They can't see your photos.")
+            item("Send a request", R.drawable.ic_send) { request() }
+            item("Enter the code", R.drawable.ic_unlock, "When you have an answer") { redeem() }
+        }.show()
+    }
+
+    /** The same, for someone who hasn't forgotten anything. */
+    private fun explainHelp() = Sheet(this, "If you forget your ${name()}").apply {
+        say("The owner of this app can help you unlock this album. Tap \"Forgot your ${name()}?\" where you enter it, and send them a request. They send you a code that works once, only on this phone. They can't see your photos.")
+        say("If the app is deleted with its data, nobody can bring the photos back.")
+    }.show()
+
+    private fun request() = Locked.request { t ->
+        if (isDestroyed) return@request
+        if (t == null) return@request notice("The request couldn't be made. Restart the phone and try again.")
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "I forgot the ${name()} of my locked album in Sleeve. Please help me unlock it.\n\n$t"), "Send to the owner of Sleeve"))
+    }
+
+    private fun redeem() {
+        // A wait after wrong tries is about the PIN. It goes on when the user comes back to that.
+        gate.removeCallbacks(count)
+        step = { enter() }
+        gate.ask("Unlock code", "Type or paste the code from the owner of the app.", true, listOf("Send a request" to ::request), code = true) { typed ->
+            val code = String(typed)
+            gate.enable(false); gate.say("Checking")
+            Locked.answer(code) { a ->
+                if (isDestroyed) return@answer
+                gate.enable(true)
+                when (a) {
+                    Locked.Answer.OPEN -> choose(Locked.keys.words, { enter() }) { pin, letters ->
+                        step = null
+                        gate.enable(false); gate.say("Opening")
+                        Locked.renew(code, pin, letters) { r -> if (!isDestroyed) { if (r == Locked.Answer.OPEN) opened() else enter("That didn't work. Your photos are still here. Enter your new ${name()}, or the code again.") } }
+                    }
+                    Locked.Answer.BROKEN -> gate.fail("The phone's key storage didn't answer. Your photos are still here. Restart the phone and try again.")
+                    else -> gate.fail("That code doesn't fit the last request from this phone. Check it, or send a new request.")
+                }
+            }
+        }
     }
 
     private val count = object : Runnable {
@@ -236,6 +284,7 @@ class LockedActivity : GridScreen() {
                 prompt("Turn on unlocking", "Cancel", Locked.keys.newTouchCipher()) { c -> Locked.change({ k, r -> k.addTouch(r, c) }) { ok -> notice(if (ok) "Turned on" else "That didn't work") } }
             } catch (e: Exception) { Locked.warn("Making the fingerprint key failed", e); notice("Add a fingerprint or face in the phone's settings first") }
         }
+        if (Locked.keys.helped) s.item("If you forget your ${name()}", R.drawable.ic_info) { explainHelp() }
         s.show()
     }
 

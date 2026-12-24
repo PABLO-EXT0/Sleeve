@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -60,14 +61,14 @@ class LockedScreenTest {
 
     @Before fun setUp() {
         ShadowContentResolver.registerProviderInternal("media", Question().apply { attachInfo(app, ProviderInfo().apply { authority = "media" }) })
-        LockedKeys.LEAST = 1000
+        LockedKeys.LEAST = 1000; LockedKeys.owner = null
         File(app.filesDir, "locked").deleteRecursively()
         Locked.phone = TestPhone(); Locked.gallery = gallery; Locked.prepare()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION)
         for ((k, v) in listOf("all" to emptyList<Any>(), "loaded" to true)) Library::class.java.getDeclaredField(k).apply { isAccessible = true }.set(Library, v)
         Shots.sample(10, 10)
     }
-    @After fun tearDown() { open.forEach { it.close() }; Locked.lock() }
+    @After fun tearDown() { LockedKeys.owner = null; open.forEach { it.close() }; Locked.lock() }
 
     private fun jpeg(w: Int, h: Int) = ByteArrayOutputStream().also { Shots.sample(w, h).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
 
@@ -129,6 +130,38 @@ class LockedScreenTest {
         Shots.tap(a, "Move out"); calm(); shot("out")
         assertEquals(2, gallery.items.size); assertEquals(3, Locked.items.size); assertEquals(3, grid.rows.items.size)
         a.finish(); assertFalse(Locked.open)
+    }
+
+    @Test fun theOwnerHelpsWithAForgottenPin() {
+        val owner = TestOwner()
+        setUpAlbum(); a.finish(); calm(); c.close()
+        // An album from before there was help gets it the next time it is opened.
+        LockedKeys.owner = Owner(owner.public)
+        start(); Shots.tap(a, "Forgot your PIN?"); sheet("forgot-early"); ShadowDialog.getLatestDialog().dismiss()
+        type("123456"); shot("help-added"); assertTrue(says("can now help"))
+        Shots.tap(a, "More"); sheet("help"); ShadowDialog.getLatestDialog().dismiss()
+        away(); back()
+        repeat(5) { type("999999") }; assertTrue(says("Try again in 0:"))
+
+        Shots.tap(a, "Forgot your PIN?"); sheet("forgot-help", tap = "Send a request")
+        val sent = shadowOf(a).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        away(); back()
+        Shots.tap(a, "Forgot your PIN?"); sheet(tap = "Enter the code"); shot("code")
+        fun code(t: String) { (Shots.find(a.window.decorView) { it is EditText } as EditText).setText(t); shot("code-typed"); Shots.tap(a, "OK"); calm() }
+        code(TestOwner().answer(sent)); shot("code-wrong"); assertTrue(says("doesn't fit")); assertFalse(Locked.open)
+        // Backing out leads to the PIN, and its wait is still there.
+        Shots.tap(a, "Back"); calm(); assertTrue(says("Try again in"))
+        Shots.tap(a, "Forgot your PIN?"); sheet(tap = "Enter the code")
+        code(owner.answer(sent)); assertTrue(says("Choose a PIN")); assertFalse("Not before there is a new PIN", Locked.open)
+        type("2468"); type("2468"); assertTrue(Locked.open)
+        away(); back(); type("123456"); assertFalse(Locked.open); type("2468"); assertTrue(Locked.open)
+        Shots.tap(a, "Options"); sheet("options-help", tap = "If you forget your PIN"); assertTrue(ShadowDialog.getLatestDialog().isShowing)
+    }
+
+    @Test fun theFirstTimeSaysThatTheOwnerCanHelp() {
+        LockedKeys.owner = Owner(TestOwner().public)
+        start(); shot("explain-help"); assertTrue(says("the owner of this app can help")); assertFalse(says("or you forget the PIN"))
+        Shots.save(Shots.of(a.window.decorView, 1080, 1700), "locked-explain-help-short")
     }
 
     @Test fun waitsAfterFiveWrongPins() {

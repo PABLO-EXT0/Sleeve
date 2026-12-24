@@ -78,7 +78,7 @@ class LockedTest {
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).hex()
     private fun refused(what: String = "", block: () -> Unit) { try { block() } catch (e: Exception) { return }; fail("Not noticed: $what") }
 
-    @Before fun quick() { LockedKeys.LEAST = 1000 }
+    @Before fun quick() { LockedKeys.LEAST = 1000; LockedKeys.owner = null }
 
     // One file
 

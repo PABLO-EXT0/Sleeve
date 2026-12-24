@@ -89,7 +89,7 @@ object Locked {
         return try {
             tries.count()
             val r = keys.open(pin)
-            if (r != null) { tries.clear(); Answer.OPEN to r } else (if (tries.wait() > 0) Answer.WAIT else Answer.WRONG) to null
+            if (r != null) { tries.clear(); keys.forgetRequest(); Answer.OPEN to r } else (if (tries.wait() > 0) Answer.WAIT else Answer.WRONG) to null
         } catch (e: Exception) { warn("Checking the PIN failed", e); tries.undo(); Answer.BROKEN to null } finally { pin.fill('\u0000') }
     }
 
@@ -106,6 +106,30 @@ object Locked {
         if (r == null) main.post { then(Answer.BROKEN) } else enter(r, then)
     }
 
+    /** What to send to the owner, or null if it couldn't be made. */
+    fun request(then: (String?) -> Unit) = worker.execute {
+        val t = try { keys.request() } catch (e: Exception) { warn("Making a request failed", e); null }
+        main.post { then(t) }
+    }
+
+    /** Checks the owner's answer. The album opens only once there is a new PIN. */
+    fun answer(code: String, then: (Answer) -> Unit) = worker.execute {
+        val a = try { keys.openWith(code)?.let { it.wipe(); Answer.OPEN } ?: Answer.WRONG } catch (e: Exception) { warn("Checking the owner's code failed", e); Answer.BROKEN }
+        main.post { then(a) }
+    }
+
+    /** Opens the album with the owner's answer and sets a new PIN, which uses the answer up. */
+    fun renew(code: String, pin: CharArray, words: Boolean, then: (Answer) -> Unit) = worker.execute {
+        val r = try { keys.openWith(code)?.also { try { keys.change(it, pin, words) } catch (e: Exception) { it.wipe(); throw e }; tries.clear() } }
+            catch (e: Exception) { warn("Setting a new PIN failed", e); null } finally { pin.fill('\u0000') }
+        if (r == null) main.post { then(Answer.BROKEN) } else enter(r, then)
+    }
+
+    /** True once, when the owner's help was added to an album that didn't have it. */
+    var newHelp = false
+        get() = field.also { field = false }
+        private set
+
     /** Runs [change] on the keys while the album is open. */
     fun change(change: (LockedKeys, Root) -> Unit, then: (Boolean) -> Unit) {
         val r = root ?: return
@@ -119,8 +143,10 @@ object Locked {
         val s = LockedStore(dir, r, gallery)
         val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
         if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
+        val help = ok && try { keys.addHelp(r) } catch (e: Exception) { warn("Adding the owner's help failed", e); false }
         sweep()
         main.post {
+            if (help) newHelp = true
             if (!ok || front == 0) { r.wipe(); return@post then(Answer.BROKEN) }
             root = r; store = s
             refresh(); Library.refreshSoon()

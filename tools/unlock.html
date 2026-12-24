@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sleeve unlock desk</title>
+<meta name="claude:search" content="The owner's side of the forgotten PIN help in Sleeve, an Android albums app. It makes a key pair in the browser, protects the private key with a password, and turns an unlock request from a user into a one-time code. Dark page with tilted cream, yellow and teal cards.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;700&family=League+Gothic&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#161210;color:#fff5e0;font:17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:28px 16px 80px}
+h1,h2{font-family:"League Gothic",Impact,sans-serif;font-weight:400;line-height:1;margin:0}
+h1{font-size:60px}h2{font-size:38px;margin-bottom:10px}
+main>p{color:#bdb09c;max-width:34em;margin:10px 0 26px}
+section{color:#1a1206;border-radius:30px;padding:26px 22px 24px;margin-bottom:18px}
+#make{background:#ffc93a;transform:rotate(-.6deg)}#answer{background:#fff5e0;transform:rotate(.5deg)}
+section p{margin:0 0 14px}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;color:#1a1206;background:#fff;border:2px solid #1a120633;border-radius:16px;padding:12px 14px;min-height:48px}
+textarea{min-height:104px;resize:vertical;overflow-wrap:anywhere}
+button{font:700 16px "Instrument Sans",system-ui,sans-serif;min-height:52px;border:0;border-radius:26px;padding:0 24px;background:#1a1206;color:#ffe7a6;margin:14px 8px 0 0;cursor:pointer}
+button.light{background:#1a120618;color:#1a1206}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #1f7f8a;outline-offset:2px}
+.out{margin-top:18px;border-top:2px solid #1a120622;padding-top:16px}
+.bad{color:#a32411;font-weight:700}.say{min-height:1.5em;margin:12px 0 0}
+#code{font:700 22px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Unlock desk</h1>
+<p>For the owner of Sleeve only. Everything here is worked out on this device, and nothing is sent anywhere.</p>
+
+<section id="answer">
+<h2>Answer a request</h2>
+<p>First make sure that it really comes from the person whose phone it is. Anyone who holds an unlocked phone can send a request.</p>
+<form id="f2">
+<label for="req">The request</label><textarea id="req" placeholder="Paste the whole message" autocomplete="off" spellcheck="false"></textarea>
+<label for="key">Your private key</label><textarea id="key" placeholder="SLEEVEKEY1-…" autocomplete="off" spellcheck="false"></textarea>
+<label for="p2">Its password</label><input id="p2" type="password" autocomplete="off">
+<button>Make the code</button></form>
+<p class="say" id="s2" role="status"></p>
+<div class="out" id="o2" hidden><p>Send this code back. It works once, and only on that phone.</p><p id="code"></p><button type="button" data-copy="code">Copy the code</button></div>
+</section>
+
+<section id="make">
+<h2>Make your keys</h2>
+<p>Do this once. The private key is protected with a password. If you lose the key or the password, you can't help anyone who relies on it.</p>
+<form id="f1">
+<label for="p1">Choose a password, at least 10 characters</label><input id="p1" type="password" autocomplete="new-password">
+<label for="p1b">Type it again</label><input id="p1b" type="password" autocomplete="new-password">
+<button>Make the keys</button></form>
+<p class="say" id="s1" role="status"></p>
+<div class="out" id="o1" hidden>
+<label for="priv">1. Private key. Keep it in two safe places, and show it to nobody</label><textarea id="priv" readonly></textarea>
+<button type="button" data-copy="priv">Copy private key</button><button type="button" class="light" id="save">Save as a file</button>
+<label for="pub" style="margin-top:26px">2. Public key. This one goes into the app</label><textarea id="pub" readonly></textarea>
+<button type="button" data-copy="pub">Copy public key</button></div>
+</section>
+</main>
+<script>
+// CORE: the counterpart of Owner.kt. tools/unlock.test.mjs runs it without the page.
+const S=crypto.subtle,EC={name:'ECDH',namedCurve:'P-256'},ABC='0123456789ABCDEFGHJKMNPQRSTVWXYZ',ROUNDS=600000
+const text=s=>new TextEncoder().encode(s)
+const join=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o}
+const to64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')
+const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i])
+class Trouble extends Error{}
+const mac=async(k,d)=>new Uint8Array(await S.sign('HMAC',await S.importKey('raw',k,{name:'HMAC',hash:'SHA-256'},false,['sign']),d))
+const agree=async(mine,point)=>new Uint8Array(await S.deriveBits({name:'ECDH',public:await S.importKey('raw',point,EC,false,[])},mine,256))
+const lock=async(pw,salt)=>S.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ROUNDS},await S.importKey('raw',text(pw.normalize('NFKC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+const dashes=s=>s.match(/.{1,4}/g).join('-')
+function letters(b){let held=0,bits=0,s='';for(const x of b){held=held<<8|x;bits+=8;while(bits>=5){bits-=5;s+=ABC[held>>bits&31];held&=(1<<bits)-1}}return bits?s+ABC[held<<5-bits&31]:s}
+
+async function makeKeys(pw){
+  const k=await S.generateKey(EC,true,['deriveBits']),pub=new Uint8Array(await S.exportKey('raw',k.publicKey))
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+  const box=new Uint8Array(await S.encrypt({name:'AES-GCM',iv,additionalData:pub},await lock(pw,salt),await S.exportKey('pkcs8',k.privateKey)))
+  return{pub:to64(pub),priv:'SLEEVEKEY1-'+to64(join(pub,salt,iv,box))}
+}
+async function openKey(priv,pw){
+  const m=priv.replace(/\s/g,'').match(/^SLEEVEKEY1-([\w-]+)$/)
+  if(!m)throw new Trouble('This isn’t a Sleeve private key. Paste all of it, from SLEEVEKEY1 to the end.')
+  try{
+    const b=un64(m[1]),pub=b.slice(0,65)
+    const raw=await S.decrypt({name:'AES-GCM',iv:b.slice(81,93),additionalData:pub},await lock(pw,b.slice(65,81)),b.slice(93))
+    return{pub,key:await S.importKey('pkcs8',raw,EC,false,['deriveBits'])}
+  }catch(e){throw new Trouble('The password is wrong, or part of the private key is missing.')}
+}
+async function answerTo(message,{pub,key}){
+  // Chat apps can break the line, so spaces go first. The length is always the same.
+  const m=message.replace(/\s/g,'').match(/SLEEVE1-([\w-]{179})/)
+  if(!m)throw new Trouble('There is no complete request in this message. Ask for it again as text, not as a picture.')
+  const b=un64(m[1]),made=b.slice(4,69),asked=b.slice(69,134)
+  if(!same(b.slice(0,4),new Uint8Array(await S.digest('SHA-256',pub)).slice(0,4)))throw new Trouble('This request was made for another key than this one.')
+  let one,two
+  try{one=await agree(key,made);two=await agree(key,asked)}catch(e){throw new Trouble('The request is damaged. Ask for it again.')}
+  const secret=(await mac(one,join(text('Sleeve locked album, owner, 1'),made))).slice(0,16)
+  const k=await S.importKey('raw',await mac(two,join(text('Sleeve locked album, answer, 1'),made,asked)),'AES-GCM',false,['encrypt'])
+  return dashes(letters(new Uint8Array(await S.encrypt({name:'AES-GCM',iv:new Uint8Array(12)},k,secret))))
+}
+// END
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),say=(i,t,bad)=>{$(i).textContent=t;$(i).className=bad?'say bad':'say'}
+const run=(f,s,out,work)=>$(f).addEventListener('submit',async e=>{
+  e.preventDefault();const b=$(f).querySelector('button');b.disabled=true;$(out).hidden=true;say(s,'Working')
+  try{await work();say(s,'');$(out).hidden=false;$(out).scrollIntoView({block:'nearest'})}
+  catch(x){say(s,x instanceof Trouble?x.message:'That didn’t work in this browser. Try a current Chrome.',true)}
+  b.disabled=false
+})
+run('f1','s1','o1',async()=>{
+  if($('p1').value.length<10)throw new Trouble('The password needs at least 10 characters.')
+  if($('p1').value!==$('p1b').value)throw new Trouble('Those passwords are different.')
+  if($('priv').value&&!$('priv').dataset.again){$('priv').dataset.again=1;throw new Trouble('You already made keys here. Tap again only if you want new ones instead.')}
+  const k=await makeKeys($('p1').value);await openKey(k.priv,$('p1').value)
+  $('priv').value=k.priv;$('pub').value=k.pub;$('p1').value=$('p1b').value='';delete $('priv').dataset.again
+})
+run('f2','s2','o2',async()=>{$('code').textContent=await answerTo($('req').value,await openKey($('key').value,$('p2').value));$('p2').value=''})
+for(const b of document.querySelectorAll('[data-copy]'))b.addEventListener('click',async()=>{
+  const e=$(b.dataset.copy),was=b.dataset.was??=b.textContent
+  try{await navigator.clipboard.writeText(e.value??e.textContent);b.textContent='Copied'}
+  catch{getSelection().selectAllChildren(e);e.select?.();b.textContent='Selected, now copy it'}
+  setTimeout(()=>b.textContent=was,2500)
+})
+$('save').addEventListener('click',async()=>{
+  const filename='sleeve-private-key.txt',data=$('priv').value
+  try{
+    if(self.claude?.use){const d=await claude.use('downloads');if(!d)throw 0;await d.save({filename,data})}
+    else Object.assign(document.createElement('a'),{download:filename,href:URL.createObjectURL(new Blob([data]))}).click()
+  }catch{say('s1','Saving didn’t work here. Copy the private key instead.',true)}
+})
+}
+</script></body></html>
