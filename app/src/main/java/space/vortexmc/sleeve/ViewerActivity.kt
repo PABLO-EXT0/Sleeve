@@ -105,7 +105,8 @@ class ViewerActivity : Screen() {
 
         val start: Int
         if (source == null) {
-            list = listOf(outside(intent.data ?: return finish()))
+            // Only files on this phone: an address on the internet would make the player fetch it.
+            list = listOf(outside(intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" } ?: return finish()))
             start = 0
         } else {
             val id = savedInstanceState?.getLong("id") ?: intent.getLongExtra("id", -1)

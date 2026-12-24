@@ -1,0 +1,8 @@
+{
+  "name": "release-signer",
+  "private": true,
+  "description": "Only the minisign signer that the release workflow uses, locked.",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

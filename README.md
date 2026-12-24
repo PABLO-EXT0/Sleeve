@@ -1,6 +1,6 @@
 # Sleeve
 
-A fast photo and video gallery for Android 11 and newer. No internet permission, no AI, no accounts, no "memories".
+A fast photo and video gallery for Android 11 and newer. It goes online only to update itself. No AI, no accounts, no "memories".
 
 The goal and the rules are in [CLAUDE.md](CLAUDE.md). The plan, what is done and what comes next are in [docs/PLAN.md](docs/PLAN.md).
 
@@ -12,7 +12,7 @@ Needs JDK 17 or newer and the Android SDK (platform 37).
 gradle :app:testDebugUnitTest :app:assembleRelease
 ```
 
-The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.jks` if that file exists (alias `test`, passwords `sleeve-test`). It is a throwaway key for test builds and is not in the repository. Make a private key before the first public release: Android won't update an app across different keys.
+The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.jks` if that file exists (alias `test`, passwords `sleeve-test`). It is a throwaway key for test builds and is not in the repository. Releases are signed with a private key by the release workflow: see [docs/RELEASE.md](docs/RELEASE.md). Android won't update an app across different keys, unless the old one handed over to the new one.
 
 ## Code
 
@@ -45,6 +45,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Filing.kt`, `Tray.kt` | Swiping a photo up in the viewer to drop it on an album, and choosing the albums for that. |
 | `Notes.kt`, `NoteSheet.kt` | Notes on photos: storage, following a photo that moves or gets a new number, spelling for search, and the sheet to write one. |
 | `Motion.kt` | The small movements that answer a touch: springy buttons, and things that pop or rise into place. `Stack.kt` deals the cards when a tab or album opens. |
+| `Updates.kt`, `Updating.kt` | Updating from this repository's releases, the only use of the internet: the daily look, the download, the checks and Android's installer. |
 | `Acts.kt` | The list of everything that can be done with photos. The bars and More sheets are made from it. |
 | `Actions.kt` | Everything that changes files: move, copy, rename, rotate, trash, and taking a move back. |
 | `Deck.kt`, `CardsActivity.kt` | The colors of the cards, with text that always stands out on them, and the screen to change them. |
@@ -66,7 +67,7 @@ Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own
 The owner of the app can help to open a locked album once. The app holds only the owner's public key.
 
 1. The album keeps a second copy of its key. It is wrapped with a secret that only the owner's private key can work out again, together with the key in the phone's secure hardware.
-2. "Forgot your PIN?" makes a request, which the user sends to the owner in any chat. The app itself has no internet.
+2. "Forgot your PIN?" makes a request, which the user sends to the owner in any chat. The app never sends it by itself.
 3. The owner pastes it into `tools/unlock.html` and sends back the code. The code fits only that request on that phone. Setting the new PIN uses it up, and remembering the old PIN cancels the request.
 
 The owner can't see any photo this way: what the request holds is useless without the phone. The other side of it is that whoever has the unlocked phone in hand can send a request, so the owner has to make sure who is asking.

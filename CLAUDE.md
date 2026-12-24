@@ -9,12 +9,13 @@ A fast, responsive albums app with many features that get real use, and nothing 
 ## Rules from the owner
 
 - **Do it right or leave it out.** No half-working features. Quality comes before the number of features.
-- **No AI in the app.** No memories, no accounts, no other bloat. The app has no internet permission.
+- **No AI in the app.** No memories, no accounts, no other bloat. The app has internet permission for updating itself only (`Updates.kt`). Nothing else may use the network.
 - **Fast first.** Photos must show at once when the app opens, and scrolling must stay smooth.
 - **Never destroy an original.** Edits are saved as copies, and the way back to the original stays open.
 - **Merge nothing.** Open a pull request for every finished step, each building on the one before, and stop there. The owner merges. When there are several, say which one holds the latest code.
 - **One phase at a time.** Phase 3 starts when the owner says so.
 - **New screens:** show the design before building it, as something that can be clicked. Still pictures of screens didn't work for the owner.
+- **Releases wait for approval.** Only the `release` environment signs and publishes, after the owner's approval ([docs/RELEASE.md](docs/RELEASE.md)). Nothing else writes the `feed` branch.
 - **This repository is public.** No personal names, private notes, keys or passwords in code, commits or pull requests. A test must not need a real person's photo.
 - **The key that unlocks forgotten albums stays with the owner.** Only its public half may be in this repository. Never ask for the private one.
 - **Leave VidSize alone.** It is another app of the owner, who will change it.
