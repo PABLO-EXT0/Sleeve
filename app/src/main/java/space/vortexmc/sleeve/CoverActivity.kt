@@ -29,7 +29,7 @@ class CoverActivity : GridScreen() {
             line.setPadding(dp(14), dp(8), dp(14), 0)
             line.getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
             if (own) line.addView(text("Automatic cover", 15f, colors.ink, Fonts.bold).apply {
-                gravity = Gravity.CENTER; setPadding(dp(20), 0, dp(20), 0); background = ripple(colors.cream, 24); isFocusable = true
+                gravity = Gravity.CENTER; setPadding(dp(20), 0, dp(20), 0); background = ripple(colors.panel, 24); isFocusable = true
                 setOnClickListener { choose(-1) }
             }, LinearLayout.LayoutParams(-2, dp(48)))
             addView(line, LinearLayout.LayoutParams(-1, -2))

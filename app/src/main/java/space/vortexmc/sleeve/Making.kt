@@ -57,7 +57,7 @@ abstract class MakeScreen : Screen() {
         }
         holder = FrameLayout(this)
         tabs = LinearLayout(this).apply {
-            background = shape(colors.cream, 30); setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = shape(colors.panel, 30); setPadding(dp(5), dp(5), dp(5), dp(5))
             visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
         }
         left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(head); addView(area, LinearLayout.LayoutParams(-1, 0, 1f)) }
@@ -100,9 +100,9 @@ abstract class MakeScreen : Screen() {
         if (moved) panel.rise()
         tabs.removeAllViews()
         list.forEachIndexed { i, x ->
-            tabs.addView(tool(x.icon, x.label, if (i == chosen) colors.onInk else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); open(i) }.apply {
+            tabs.addView(tool(x.icon, x.label, if (i == chosen) colors.onPicked else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); open(i) }.apply {
                 isSelected = i == chosen
-                if (i == chosen) { background = shape(colors.ink, 24); if (moved) popIcon() }
+                if (i == chosen) { background = shape(colors.picked, 24); if (moved) popIcon() }
                 layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
             })
         }

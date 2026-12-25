@@ -29,6 +29,8 @@ data class Media(
     val duration: Long,
     val favorite: Boolean,
     val expires: Long = 0,
+    /** Locked with only its start and end encrypted. */
+    val light: Boolean = false,
 ) {
     val uri: Uri
         get() = if (locked) Uri.fromParts("locked", "$id", null) else ContentUris.withAppendedId(

@@ -121,7 +121,7 @@ private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
 /** Colours that hardly differ from the ground get a thin line around them. */
 private fun Screen.edge(d: GradientDrawable, color: Int) { if (ColorUtils.calculateContrast(color, colors.back) < 1.3) d.setStroke(dp(1), colors.soft) }
 
-/** Colours to tap, for a cream sheet. The sheet stays open, so a few can be tried. */
+/** Colours to tap, for a dark sheet. The sheet stays open, so a few can be tried. */
 @SuppressLint("ViewConstructor")
 private class Dots(s: Screen, chosen: Int?, pick: (Int) -> Unit) : LinearLayout(s) {
     init {
@@ -140,7 +140,7 @@ private class Dots(s: Screen, chosen: Int?, pick: (Int) -> Unit) : LinearLayout(
                 scaleType = ImageView.ScaleType.CENTER
                 imageTintList = ColorStateList.valueOf(Deck.dress(c).second)
                 contentDescription = "Color ${hex(c)}"; isFocusable = true
-                background = s.ripple(c, 18).also { if (ColorUtils.calculateContrast(c, s.colors.cream) < 1.3) (it.getDrawable(0) as GradientDrawable).setStroke(dp(1), s.colors.softInk) }
+                background = s.ripple(c, 18).also { if (ColorUtils.calculateContrast(c, s.colors.panel) < 1.3) (it.getDrawable(0) as GradientDrawable).setStroke(dp(1), s.colors.softInk) }
                 setOnClickListener { mark(c); pick(c) }
             }, LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
             repeat(across - line.size) { addView(View(s), LayoutParams(0, 1, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }) }

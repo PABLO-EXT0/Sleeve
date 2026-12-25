@@ -251,7 +251,7 @@ fun Screen.pickTray(done: () -> Unit = {}) {
             r.alpha = if (n < 0 && picked.size == Slot.MOST) 0.4f else 1f
             (r.findViewWithTag<TextView>("number")).run {
                 text = if (n < 0) "" else "${n + 1}"
-                background = if (n < 0) shape(colors.ink and 0xFFFFFF or 0x1F000000, 14) else shape(colors.ink, 14)
+                background = if (n < 0) shape(colors.ink and 0xFFFFFF or 0x1F000000, 14) else shape(colors.picked, 14)
             }
         }
     }
@@ -276,7 +276,7 @@ fun Screen.pickTray(done: () -> Unit = {}) {
             orientation = LinearLayout.VERTICAL
             addView(text(slot.name, 16f, colors.ink).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             addView(text(if (album == null) "Made when its first photo arrives" else Actions.count(album.items.size), 13f, colors.softInk).apply { setPadding(0, dp(4), 0, 0) })
-        }, text("", 14f, colors.onInk, Fonts.bold).apply { tag = "number"; gravity = Gravity.CENTER }).apply {
+        }, text("", 14f, colors.onPicked, Fonts.bold).apply { tag = "number"; gravity = Gravity.CENTER }).apply {
             getChildAt(0).layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(16) }
             getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             getChildAt(2).layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(12) }

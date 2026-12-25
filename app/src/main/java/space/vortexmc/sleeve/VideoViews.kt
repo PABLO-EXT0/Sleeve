@@ -281,7 +281,7 @@ class Over(private val s: Screen, private val on: Listener) : View(s) {
     private var lettersFor: Any? = null
 
     private val dim = Paint()
-    private val edge = Paint().apply { style = Paint.Style.STROKE; color = s.colors.cream; strokeWidth = dp(3) / 2f }
+    private val edge = Paint().apply { style = Paint.Style.STROKE; color = s.colors.light; strokeWidth = dp(3) / 2f }
     private val corner = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = s.colors.mark; strokeWidth = dp(4).toFloat(); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val path = Path()
     private var grab = 0

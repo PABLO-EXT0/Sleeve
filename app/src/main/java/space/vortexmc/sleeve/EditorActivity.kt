@@ -86,7 +86,7 @@ class EditorActivity : Screen() {
         (saveButton.layoutParams as LinearLayout.LayoutParams).marginStart = dp(6)
         holder = FrameLayout(this)
         tabs = LinearLayout(this).apply {
-            background = shape(colors.cream, 30)
+            background = shape(colors.panel, 30)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
         val root = LinearLayout(this).apply {
@@ -112,9 +112,9 @@ class EditorActivity : Screen() {
         holder.addView(p, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         p.rise()
         tabs.removeAllViews()
-        for (x in tools) tabs.addView(tool(x.icon, x.label, if (x === t) colors.onInk else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); choose(x) }.apply {
+        for (x in tools) tabs.addView(tool(x.icon, x.label, if (x === t) colors.onPicked else colors.ink) { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); choose(x) }.apply {
             isSelected = x === t
-            if (x === t) { background = shape(colors.ink, 24); popIcon() }
+            if (x === t) { background = shape(colors.picked, 24); popIcon() }
             layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
         })
         view.resetZoom()
