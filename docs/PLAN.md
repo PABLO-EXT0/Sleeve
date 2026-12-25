@@ -64,6 +64,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
    - **Save a frame** as a photo.
    - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button, and "Shrink in VidSize" in the More sheet for one or several videos, send them to the owner's VidSize app (`ACTION_SEND`), which saves new files and leaves the originals. Locked videos are never sent. If VidSize isn't installed, Sleeve says so and offers https://vortexmc.space/vidsize/.
 
+## Video search by name
+
+A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.
+
 ## Updates
 
 The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.

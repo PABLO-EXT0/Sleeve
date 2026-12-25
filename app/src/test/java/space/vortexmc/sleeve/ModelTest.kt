@@ -21,6 +21,18 @@ class ModelTest {
 
     private fun rows(items: List<Media>, mode: Sections) = Rows.of(items, mode, zone, today, Locale.ENGLISH)
 
+    @Test fun videosAreFoundByPartOfTheirNameAsItIsTyped() {
+        val trip = media("2026-12-01T10:00", "Beach_trip 2026.mp4", video = true)
+        val cake = media("2026-12-02T10:00", "Birthday cake.MOV", bucket = "Beach", video = true)
+        val photo = media("2026-12-03T10:00", "beach.jpg")
+        val all = listOf(trip, cake, photo)
+        assertEquals(listOf(trip, cake), Search.videos("", all))
+        for (q in listOf("b", "BEA", "trip beach", "ach_tr")) assertEquals(q, true, trip in Search.videos(q, all))
+        // Not by album, not by the ending of the file, and never a photo.
+        assertEquals(listOf(trip), Search.videos("beach", all))
+        assertEquals(emptyList<Media>(), Search.videos("mp4", all))
+    }
+
     @Test fun daysSplitAtLocalMidnight() {
         val r = rows(listOf(media("2026-12-23T00:00"), media("2026-12-22T23:59"), media("2026-12-17T10:00"), media("2026-12-16T10:00"), media("2025-11-30T10:00")), Sections.DAY)
         assertEquals(listOf("Today", "Yesterday", "Thursday", "December 16", "November 30, 2025"), r.cards.map { it.name })
