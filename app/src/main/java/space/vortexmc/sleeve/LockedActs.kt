@@ -18,9 +18,11 @@ fun Screen.lock(items: List<Media>, done: () -> Unit) {
 
 private val main = Handler(Looper.getMainLooper())
 
-/** Runs [task] away from the main thread, with a sheet that shows how far it is if it takes a moment. [total] is in bytes, or 0 if it can't be told and must not be stopped. */
+/** Runs [task] away from the main thread, with a sheet that shows how far it is if it takes a moment. [total] is in bytes, or 0 if it can't be told and must not be stopped.
+ * With two [passes] over every byte, say writing and then checking, the sizes shown are still those of the files.
+ */
 @SuppressLint("SetTextI18n")
-fun <T> Screen.work(title: String, total: Long, task: (LockedStore, (Int) -> Unit) -> T, done: (T) -> Unit) {
+fun <T> Screen.work(title: String, total: Long, task: (LockedStore, (Int) -> Unit) -> T, passes: Int = 1, done: (T) -> Unit) {
     val store = Locked.store ?: return
     if (Locked.job != null) return
     val job = Locked.Job().also { Locked.job = it }
@@ -36,7 +38,7 @@ fun <T> Screen.work(title: String, total: Long, task: (LockedStore, (Int) -> Uni
     val show = Runnable { if (Locked.open && !isFinishing) sheet.show() }
     val watch = object : Runnable {
         override fun run() {
-            if (total > 0) { bar.progress = (job.past * 1000 / total).toInt(); label.text = "${bytes(job.past.coerceAtMost(total))} of ${bytes(total)}. Keep the app open." }
+            if (total > 0) { bar.progress = (job.past * 1000 / total).toInt(); label.text = "${bytes(job.past.coerceAtMost(total) / passes)} of ${bytes(total / passes)}. Keep the app open." }
             main.postDelayed(this, 150)
         }
     }
@@ -60,7 +62,7 @@ private fun tell(s: Screen, message: String) { if (!s.isFinishing && !s.isDestro
 fun Screen.release(items: List<Media>, done: () -> Unit = {}) {
     val list = items.mapNotNull(Locked::entry)
     class Out(var ok: Int = 0, val places: HashSet<String> = HashSet(), var full: Boolean = false)
-    work("Moving out", list.sumOf { it.media.size } * 2, { store, tick ->
+    work("Moving out", list.sumOf { it.media.size } * 2, passes = 2, task = { store, tick ->
         val out = Out()
         try {
             for (e in list) try {
