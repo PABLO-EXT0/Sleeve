@@ -68,6 +68,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 
 A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.
 
+## Increase protection
+
+Videos that were locked instantly can be fully encrypted afterwards. It carries on with Locked closed, Sleeve closed or the screen off, with a progress notification that shows no names or pictures. The album locks as usual: the work holds only the keys of the videos it was given, in memory, so after a restart of the phone it waits until Locked is opened again. Not yet tried on a real phone.
+
 ## Updates
 
 The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.
