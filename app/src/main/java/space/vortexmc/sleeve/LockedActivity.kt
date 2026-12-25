@@ -83,6 +83,8 @@ class LockedActivity : GridScreen() {
         val moving = coming != null
         coming = null
         close()
+        // On the way out nothing is asked: a finger is only wanted when the album is opened.
+        if (isFinishing) return gate.rest("Locked", "")
         enter(if (moving) "Moving stopped because you left the app. Enter your ${name()} to see what is here." else null)
     }
 
@@ -188,7 +190,8 @@ class LockedActivity : GridScreen() {
         headline.count = Locked.items.size
     }
 
-    override fun finish() { Locked.lock(); super.finish() }
+    // Finishing comes first, so that locking knows the screen is leaving.
+    override fun finish() { super.finish(); Locked.lock() }
 
     override fun onDestroy() {
         // The question lies on top of this screen and goes with it.
