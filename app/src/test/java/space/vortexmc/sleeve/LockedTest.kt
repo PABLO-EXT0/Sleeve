@@ -274,6 +274,23 @@ class LockedTest {
         assertEquals(1, gallery.items.size); assertEquals(0, File(dir, "items").list()!!.size)
     }
 
+    @Test fun aStorageThatFillsUpMidwayKeepsEveryOriginalThatIsntSafe() {
+        val a = data(100_000); val b = data(100_000)
+        val m = listOf(gallery.put(1, a), gallery.put(2, b))
+        val s = store()
+        s.moveIn(listOf(s.add(m[0]) {}))
+        // Half way through the second copy.
+        try { s.add(m[1]) { throw java.io.IOException("Full") }; fail() } catch (e: java.io.IOException) { }
+        // And with its copy made, but no room left to note it.
+        val e = s.add(m[1]) {}
+        val block = File(dir, "index.new").apply { delete(); mkdir() }
+        try { s.moveIn(listOf(e)); fail() } catch (x: java.io.IOException) { }
+        block.delete()
+        assertEquals(listOf(m[1].uri.toString()), gallery.items.keys.toList())
+        store().run { settle(true); assertArrayEquals(a, content(this, entries.single())) }
+        assertEquals(1, File(dir, "items").list()!!.size)
+    }
+
     /** At every moment each photo is complete on at least one side, and after the next start it is on exactly one. */
     @Test fun nothingIsLostWhereverItIsKilled() {
         val a = data(150_000); val b = data(300)
