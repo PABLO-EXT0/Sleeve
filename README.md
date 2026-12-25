@@ -56,11 +56,22 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Locked.kt` | Opens the album with the PIN, locks it when the app leaves the screen, and lets the viewer read from it. |
 | `LockedStore.kt` | Its files and index, and what happens to them when moving is cut off at any point. |
 | `Seal.kt`, `LockedKeys.kt` | The encryption, the wrapped key, and the waits after wrong PINs. |
+| `LockedPlace.kt`, `Scrypt.kt` | Keeping the album after reinstalling: where its files are and moving them, and the slow key from the PIN. |
 | `Owner.kt`, `tools/unlock.html` | The owner's help with a forgotten PIN: the app's side with the public key, and the owner's page with the private one. |
 
 ### The locked album
 
-Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. Copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over.
+Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. While the album is inside the app, copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over.
+
+### Keeping it after reinstalling
+
+Off until the user turns it on in the album's options. The files then move to `Documents/Sleeve locked album`, which Android keeps when the app is removed, and Sleeve asks for "All files access" to reach it. A new install finds it with "I had a locked album before".
+
+The phone's secure hardware forgets Sleeve's key on removal, so the key file gets a second wrap made from the PIN alone (scrypt, 32 MB a guess). This is weaker than the album inside the app: whoever copies the folder can try PINs on a computer. A PIN of 6 digits falls in hours or days, which is why the app asks for at least that, or a password of 8 characters, and says so. After a new install the first right PIN ties the album to the new phone key again, and the wrap without the phone stays for the next time.
+
+A move copies every file, checks every byte, switches in one step and only then deletes the old files. The keys are copied first, so a move cut off by removing the app still brings back what had arrived. Another app with access to all files can read the encrypted files or delete them.
+
+Moving the album back inside the app removes the folder and the wrap without the phone. Copies of the folder made earlier still open with the PIN of that time.
 
 ### A forgotten PIN
 
@@ -70,7 +81,7 @@ The owner of the app can help to open a locked album once. The app holds only th
 2. "Forgot your PIN?" makes a request, which the user sends to the owner in any chat. The app never sends it by itself.
 3. The owner pastes it into `tools/unlock.html` and sends back the code. The code fits only that request on that phone. Setting the new PIN uses it up, and remembering the old PIN cancels the request.
 
-The owner can't see any photo this way: what the request holds is useless without the phone. The other side of it is that whoever has the unlocked phone in hand can send a request, so the owner has to make sure who is asking.
+The owner can't see any photo this way: what the request holds is useless without the phone. For a kept album, the owner's answer also works after reinstalling, so there it is useless without the phone or the folder, and whoever has a copy of the folder can send a request too. The other side of it is that whoever has the unlocked phone in hand can send a request, so the owner has to make sure who is asking.
 
 The public key is `Owner.KEY`. If it is empty, the app offers no help and says that a forgotten PIN can't be reset. Albums from before get the help the next time they are opened. After a change of the key, an album can't be helped until it was opened once more, so better never change it. `node tools/unlock.test.mjs` checks the page's calculations.
 

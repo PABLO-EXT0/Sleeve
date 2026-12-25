@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,6 +48,8 @@ class LockedScreenTest {
     private val open = ArrayList<ActivityController<*>>()
     private lateinit var c: ActivityController<LockedActivity>
     private lateinit var a: Activity
+    private var allowed = false
+    private val away get() = File(app.cacheDir, "shared/Documents/Sleeve locked album")
 
     /** Answers when Android is asked for its question about deleting. */
     class Question : ContentProvider() {
@@ -61,8 +64,10 @@ class LockedScreenTest {
 
     @Before fun setUp() {
         ShadowContentResolver.registerProviderInternal("media", Question().apply { attachInfo(app, ProviderInfo().apply { authority = "media" }) })
-        LockedKeys.LEAST = 1000; LockedKeys.owner = null
+        LockedKeys.LEAST = 1000; LockedKeys.COST = 1 shl 4; LockedKeys.owner = null
         File(app.filesDir, "locked").deleteRecursively()
+        away.deleteRecursively()
+        Locked.away = away; Locked.allowed = { allowed }
         Locked.phone = TestPhone(); Locked.gallery = gallery; Locked.prepare()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION)
         for ((k, v) in listOf("all" to emptyList<Any>(), "loaded" to true)) Library::class.java.getDeclaredField(k).apply { isAccessible = true }.set(Library, v)
@@ -130,6 +135,43 @@ class LockedScreenTest {
         Shots.tap(a, "Move out"); calm(); shot("out")
         assertEquals(2, gallery.items.size); assertEquals(3, Locked.items.size); assertEquals(3, grid.rows.items.size)
         a.finish(); assertFalse(Locked.open)
+    }
+
+    @Test fun itStaysAfterReinstalling() {
+        setUpAlbum()
+        val bytes = jpeg(1200, 900)
+        val m = gallery.put(1, bytes)
+        Locked.store!!.run { arrive(listOf(add(m) {})); gallery.items.clear(); settle(false) }
+        Locked.refresh(); lay()
+        Shots.tap(a, "Options"); sheet("options-keep", tap = "Keep after reinstalling"); sheet("keep-explain", tap = "Keep them")
+        // Android's settings. Leaving for them locks the album.
+        assertEquals("package:${app.packageName}", shadowOf(a).nextStartedActivity.dataString)
+        away(); allowed = true; back()
+        assertFalse(Locked.open)
+        type("123456"); assertTrue(Locked.open); lay()
+        sheet("keep-again", tap = "Keep them"); shot("keep-pin"); type("123456")
+        repeat(10) { calm() }
+        assertTrue(Locked.kept); assertTrue(Locked.open); assertEquals(1, Locked.items.size)
+        assertEquals(1, File(away, "items").list()!!.size)
+        shot("kept")
+        Shots.tap(a, "Options"); sheet("options-kept"); ShadowDialog.getLatestDialog().dismiss()
+
+        // Removed and installed again: nothing inside the app, no phone key, no access yet.
+        a.finish(); calm(); c.close()
+        File(app.filesDir, "locked").deleteRecursively()
+        allowed = false; Locked.phone = TestPhone(); Locked.prepare()
+        start(); shot("new-install")
+        Shots.tap(a, "I had a locked album before")
+        assertNotNull(shadowOf(a).nextStartedActivity)
+        away(); allowed = true; back()
+        shot("found"); type("123456")
+        assertTrue(Locked.open); assertEquals(1, Locked.items.size)
+        assertArrayEquals(bytes, Locked.store!!.run { open(entries[0]).use { it.all() } })
+
+        // And back inside the app.
+        lay(); Shots.tap(a, "Options"); sheet(tap = "Stays after reinstalling"); sheet("kept-info", tap = "Keep inside Sleeve again")
+        repeat(10) { calm() }
+        assertFalse(Locked.kept); assertFalse(away.exists()); assertEquals(1, Locked.items.size)
     }
 
     @Test fun theOwnerHelpsWithAForgottenPin() {
