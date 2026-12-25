@@ -73,6 +73,24 @@ object Locked {
     @Volatile private var known: Map<Long, Entry> = emptyMap()
     @Volatile var items: List<Media> = emptyList(); private set
     val open get() = store != null
+
+    /** What the album's screen is narrowed to. Forgotten when the album locks. */
+    enum class Only(val label: String, val fits: (Media) -> Boolean) {
+        ALL("All", { true }), FAVORITES("Favorites", { it.favorite }), PHOTOS("Photos", { !it.video }),
+        VIDEOS("Videos", { it.video }), SCREENSHOTS("Screenshots", { it.screenshot })
+    }
+    var only = Only.ALL
+    var album: String? = null
+    val albums get() = store?.albums ?: emptyList()
+    /** The items that fit what is chosen. */
+    fun shown(): List<Media> = items.filter { only.fits(it) && (album == null || known[it.id]?.album == album) }
+
+    /** Changes hearts or albums, and then shows it. */
+    fun edit(change: (LockedStore) -> Unit, then: (Boolean) -> Unit = {}) = worker.execute {
+        val s = store ?: return@execute
+        val ok = try { change(s); true } catch (e: Exception) { warn("Saving a change failed", e); false }
+        main.post { refresh(); then(ok) }
+    }
     val ready get() = place.at() != LockedPlace.At.HOME || keys.exist
     /** True if the album stays when Sleeve is removed. */
     val kept get() = place.at() != LockedPlace.At.HOME
@@ -353,7 +371,7 @@ object Locked {
     fun lock() {
         job?.stop = true
         val r = root ?: return
-        root = null; store = null; read = null; known = emptyMap(); items = emptyList()
+        root = null; store = null; read = null; known = emptyMap(); items = emptyList(); only = Only.ALL; album = null
         r.wipe()
         Thumbs.drop { it < -1 }; Previews.drop { it < -1 }
         onLock.toList().forEach { it() }

@@ -70,6 +70,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 - **Receiving**: other apps can share photos and videos to Sleeve. A sheet offers Locked or the gallery (album Received). The action `space.vortexmc.sleeve.action.ADD_LOCKED` goes straight to the PIN. What is already in the gallery is moved into Locked; a file from outside it goes in without ever showing in the gallery, and the sender keeps its own copy. Other files than photos and videos are not taken.
 - Locked photos leave only through Share inside Locked, which asks first.
 
+## Inside Locked: favorites, filters and albums
+
+A heart under an open photo and in the bar while selecting. Chips above the grid show All, Favorites, Photos, Videos or Screenshots, and albums of its own that can be made, renamed and deleted. A photo is in one album at most, and deleting an album keeps what is in it. Hearts and album names are only in the encrypted index, so they stay with a kept album. A heart goes along when a photo is moved out, an album doesn't. Not yet tried on a real phone.
+
 ## Video search by name
 
 A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.

@@ -120,7 +120,7 @@ class LockedScreenTest {
         Shots.tap(a, "Options"); sheet("options"); ShadowDialog.getLatestDialog().dismiss()
         val grid = Shots.find(a.window.decorView) { it is MediaGrid } as MediaGrid
         grid.pick(Locked.items.take(2).map { it.id }, true); calm(); shot("select")
-        Shots.tap(a, "Delete for good"); sheet("delete")
+        Shots.tap(a, "Delete"); sheet("delete")
 
         // Leaving while a question is up: it goes away, and so does everything behind the gate.
         away()
@@ -381,6 +381,49 @@ class LockedScreenTest {
         // Nobody gets in from the side.
         val side = Robolectric.buildActivity(ViewerActivity::class.java, Intent().putExtra("source", Locked.KEY)).create().get()
         assertTrue(side.isFinishing)
+    }
+
+    @Test fun heartsFiltersAndAlbums() {
+        setUpAlbum()
+        val m = listOf("Beach trip.mp4", "Cake.jpg", "beach.jpg").mapIndexed { i, n -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i + 1L, it, n, video = n.endsWith("mp4")) } }
+        Locked.store!!.run { arrive(m.map { add(it) {} }); gallery.items.clear(); settle(false) }
+        Locked.refresh(); lay()
+        val grid = Shots.find(a.window.decorView) { it is MediaGrid } as MediaGrid
+        fun names() = grid.rows.items.map { it.name }.toSet()
+        fun chip(label: String) = Shots.find(a.window.decorView) { it.isShown && (it as? TextView)?.text?.toString() == label } as TextView
+        fun press(label: String) { chip(label).performClick(); lay() }
+        fun pick(vararg wanted: String) { grid.pick(grid.rows.items.filter { it.name in wanted }.map { it.id }, true); lay() }
+
+        pick("Cake.jpg"); shot("picking")
+        Shots.tap(a, "Favorite"); lay()
+        assertTrue(Locked.items.single { it.name == "Cake.jpg" }.favorite)
+        press("Favorites"); assertEquals(setOf("Cake.jpg"), names())
+        press("Videos"); assertEquals(setOf("Beach trip.mp4"), names())
+        press("All"); assertEquals(3, names().size)
+
+        press("+ New album")
+        val d = ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        assertTrue(d.window!!.attributes.flags and FLAG_SECURE != 0)
+        (Shots.find(d.window!!.decorView) { it is EditText } as EditText).setText("Summer")
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); lay()
+        assertTrue(names().isEmpty()); shot("album-empty")
+        press("All")
+        pick("Beach trip.mp4", "beach.jpg")
+        Shots.tap(a, "Album"); sheet("album-sheet", tap = "Summer"); lay()
+        press("Summer"); assertEquals(setOf("Beach trip.mp4", "beach.jpg"), names()); shot("album")
+        press("Photos"); assertEquals(setOf("beach.jpg"), names())
+        // The viewer swipes through what is shown, not everything.
+        assertEquals(listOf("beach.jpg"), Library.source(Locked.KEY).map { it.name })
+        (a as LockedActivity).onBackPressedDispatcher.onBackPressed(); lay()
+        assertEquals(3, names().size); assertTrue(Locked.open)
+        shot("chips")
+
+        press("Summer"); press("Summer  \u22ef")
+        sheet("album-options", tap = "Delete album"); lay()
+        assertTrue(Locked.albums.isEmpty()); assertEquals(3, names().size)
+
+        press("Favorites"); away(); back(); type("123456")
+        assertEquals(3, names().size)
     }
 
     @Test fun findsLockedVideosByName() {

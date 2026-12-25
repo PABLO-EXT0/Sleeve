@@ -310,7 +310,7 @@ class ViewerActivity : Screen() {
             ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, "Show details", null)
         }
         back = iconButton(R.drawable.ic_back, "Back") { leave() }.apply { background = ripple(colors.raised) }
-        info = iconButton(R.drawable.ic_info, "Details") { details() }.apply { visibility = if (source == null) View.VISIBLE else View.GONE }
+        info = iconButton(R.drawable.ic_info, "Details") { details() }.apply { visibility = if (source == null || source == Locked.KEY) View.VISIBLE else View.GONE }
         head = row(back, words, info).apply {
             back.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             words.layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12); marginEnd = dp(8) }
@@ -333,9 +333,10 @@ class ViewerActivity : Screen() {
                 add(R.drawable.ic_trash, "Delete for good") { actions.erase(listOf(it)) }
             }
             Locked.KEY -> {
+                add(R.drawable.ic_heart, "Favorite") { likeLocked(listOf(it)) }
                 add(R.drawable.ic_unlock, "Move out") { release(listOf(it)) }
                 add(R.drawable.ic_share, "Share") { shareLocked(listOf(it)) }
-                add(R.drawable.ic_info, "Details") { details() }
+                add(R.drawable.ic_albums, "Album") { albumLocked(listOf(it)) }
                 add(R.drawable.ic_trash, "Delete") { eraseLocked(listOf(it)) }
             }
             else -> {}
@@ -448,6 +449,7 @@ class ViewerActivity : Screen() {
 
     /** The chosen buttons that fit this photo. */
     private fun fillTools(m: Media) {
+        if (source == Locked.KEY) return fillHeart(m)
         if (!files) return
         val bar = Acts.bar(m, buttonRoom)
         val key = bar.map { it.key to it.short } to m.favorite
@@ -462,6 +464,15 @@ class ViewerActivity : Screen() {
         for (a in bar) if (a.key == "favorite") add(if (m.favorite) R.drawable.ic_heart_on else a.icon, a.label, if (m.favorite) "Remove from favorites" else a.label) { a.run(this, listOf(it)) {} }.also { if (loved) it.popIcon(0.3f) }
         else a.dress(this, add(a.icon, a.short, a.label) { a.run(this, listOf(it)) {} })
         add(R.drawable.ic_menu, "More") { x -> Acts.more(this, x.name, listOf(x), bar.map { it.key }) }
+    }
+
+    /** The other buttons under a locked photo never change. */
+    private fun fillHeart(m: Media) {
+        val heart = tools.getChildAt(0) as ViewGroup
+        (heart.getChildAt(0) as ImageView).setImageResource(if (m.favorite) R.drawable.ic_heart_on else R.drawable.ic_heart)
+        heart.contentDescription = if (m.favorite) "Remove from favorites" else "Favorite"
+        if (m.favorite && hearted == m.id to false) heart.popIcon(0.3f)
+        hearted = m.id to m.favorite
     }
 
     fun openEditor(m: Media) = editor.launch(Intent(this, EditorActivity::class.java).putExtra("id", m.id))

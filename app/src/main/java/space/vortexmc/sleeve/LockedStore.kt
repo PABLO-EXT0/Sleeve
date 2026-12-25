@@ -37,12 +37,17 @@ class Stopped : Exception()
  */
 data class Entry(val file: String, val media: Media, val from: Long, val volume: String, val sha: String, val arriving: Boolean, val out: String? = null, val was: String? = null,
     /** The lightly protected file that this fully encrypted one takes the place of. */
-    val over: String? = null) {
+    val over: String? = null,
+    /** The album inside the locked one that it was put into. */
+    val album: String? = null) {
     /** A big video that was moved, not copied: [was] is where its file lay, and only its two ends are encrypted. */
     val cut get() = was != null
     val original: Uri get() = media.copy(id = from, volume = volume).uri
 
-    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).put("over", over).apply {
+    /** With the heart and the album of [old], whose place this fully encrypted one takes. */
+    fun carrying(old: Entry) = copy(album = old.album, media = media.copy(favorite = old.media.favorite))
+
+    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).put("over", over).put("album", album).apply {
         media.run {
             put("video", video).put("name", name).put("bucketId", bucketId).put("bucket", bucket).put("path", path).put("mime", mime).put("taken", taken).put("modified", modified)
             put("size", size).put("width", width).put("height", height).put("duration", duration).put("favorite", favorite)
@@ -58,10 +63,13 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
             Entry(file, Media(
                 number(file), o.getBoolean("video"), o.getString("name"), o.getLong("bucketId"), o.getString("bucket"), o.getString("path"), Media.LOCKED, o.getString("mime"),
                 o.getLong("taken"), o.getLong("modified"), o.optLong("whole", o.getLong("size")), o.getInt("width"), o.getInt("height"), o.getLong("duration"), o.getBoolean("favorite"),
-            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null, if (o.has("over")) o.getString("over") else null)
+            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null, if (o.has("over")) o.getString("over") else null, if (o.has("album")) o.getString("album") else null)
         }
     }
 }
+
+/** An album inside the locked one. Its name is only ever written in the encrypted index. */
+data class LockedAlbum(val id: String, val name: String)
 
 /** What the locked album needs from the phone's gallery. */
 interface Gallery {
@@ -105,6 +113,7 @@ class LockedStore(
     private val older = File(dir, "index.old")
     @Volatile var entries: List<Entry> = emptyList(); private set
     private var recipes: List<JSONObject> = emptyList()
+    @Volatile var albums: List<LockedAlbum> = emptyList(); private set
     private var round = 0L
     /** Tests stop the app here. */
     internal var step: (String) -> Unit = {}
@@ -122,10 +131,13 @@ class LockedStore(
         val names = known.mapTo(HashSet()) { it.file }
         // Full protection may be writing one right now.
         for (f in have) if (f.endsWith(".tmp") && f.removeSuffix(".tmp") !in making) File(items, f).delete()
-        val found = have.filter { it !in names && !it.endsWith(".tmp") }.mapNotNull { f ->
+        albums = best?.optJSONArray("albums")?.objects()?.map { LockedAlbum(it.getString("id"), it.getString("name")) } ?: emptyList()
+        val unlisted = have.filter { it !in names && !it.endsWith(".tmp") }.mapNotNull { f ->
             // A file that can't be read is left alone. It may be all there is.
             try { Sealed(File(items, f), root).use { Entry.of(it.head) } } catch (e: Exception) { Log.w("Sleeve", "Unreadable file: ${e.javaClass.simpleName}"); null }
         }
+        // Full protection that finished while the album was locked only knows what was true when it started.
+        val found = unlisted.map { n -> known.firstOrNull { it.file == n.over }?.let(n::carrying) ?: n }
         entries = known.filter { it.file in have } + found
         replaced(names)
         // It was moved out completely, and only the note about it is missing. Unless a fully encrypted one took its place.
@@ -176,6 +188,7 @@ class LockedStore(
 
     private fun save() {
         val o = JSONObject().put("round", ++round).put("entries", JSONArray(entries.map { it.json() })).put("recipes", JSONArray(recipes))
+            .put("albums", JSONArray(albums.map { JSONObject().put("id", it.id).put("name", it.name) }))
         // At every moment the newest complete one is in one of the three files.
         val fresh = File("${index.path}.new")
         FileOutputStream(fresh).use { f -> f.write(root.use { box(hmac(it, INDEX), o.toString().toByteArray(), INDEX) }); f.fd.sync() }
@@ -189,6 +202,25 @@ class LockedStore(
     private fun twin(file: String) = file.unhex().also { it[0] = (it[0].toInt() xor 1).toByte() }
     private fun small(e: Entry) = File(previews, twin(e.file).hex())
     private fun wipe(e: Entry) { body(e)?.delete(); file(e).delete(); small(e).delete() }
+
+    // Hearts and albums. They live in the index only, which is encrypted like the rest.
+
+    /** [files] also finds what full protection has replaced since they were looked at. */
+    private fun mark(files: Set<String>, to: (Entry) -> Entry) {
+        entries = entries.map { if (it.file in files || it.over in files) to(it) else it }
+        save()
+    }
+    fun like(files: Set<String>, on: Boolean) = mark(files) { it.copy(media = it.media.copy(favorite = on)) }
+    /** Into [album], or out of any with null. */
+    fun put(files: Set<String>, album: String?) = mark(files) { it.copy(album = album) }
+    fun newAlbum(name: String): String = random(8).hex().also { albums = albums + LockedAlbum(it, name); save() }
+    fun renameAlbum(id: String, name: String) { albums = albums.map { if (it.id == id) it.copy(name = name) else it }; save() }
+    /** What was in it stays locked, only not in an album any more. */
+    fun dropAlbum(id: String) {
+        albums = albums.filter { it.id != id }
+        entries = entries.map { if (it.album == id) it.copy(album = null) else it }
+        save()
+    }
 
     // Moving in
 
@@ -523,11 +555,11 @@ class LockedStore(
 
     /** Puts the fully encrypted one in the place of [old], unless that has been moved out or deleted in the meantime. */
     fun adopt(old: Entry, new: Entry) {
-        if (entries.none { it.file == old.file && it.out == null }) return discard(new)
+        val now = entries.firstOrNull { it.file == old.file && it.out == null } ?: return discard(new)
         File(items, "${new.file}.tmp").moveTo(file(new))
         making -= new.file
         step("named")
-        entries = entries.map { if (it.file == old.file) new else it }
+        entries = entries.map { if (it.file == old.file) new.carrying(now) else it }
         // Locking in this very moment takes the key of the list away. The new file says itself what it is.
         try { save() } catch (e: Exception) { Log.w("Sleeve", "The list will be written later: ${e.javaClass.simpleName}") }
         step("noted")

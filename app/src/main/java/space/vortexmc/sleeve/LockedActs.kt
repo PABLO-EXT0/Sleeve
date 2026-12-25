@@ -94,6 +94,32 @@ fun <T> Screen.work(title: String, total: Long, task: (LockedStore, (Int) -> Uni
 
 private fun tell(s: Screen, message: String) { if (!s.isFinishing && !s.isDestroyed) s.notice(message) }
 
+private fun files(items: List<Media>) = items.mapNotNull { Locked.entry(it)?.file }.toSet()
+private const val UNSAVED = "That couldn't be saved. Try again."
+
+/** Gives the heart, or takes it back when all of them have it already. */
+fun Screen.likeLocked(items: List<Media>, done: () -> Unit = {}) {
+    val list = files(items)
+    val on = !items.all { Locked.entry(it)?.media?.favorite == true }
+    Locked.edit({ it.like(list, on) }) { ok -> if (ok) done() else tell(this, UNSAVED) }
+}
+
+/** Puts these into an album inside Locked, or takes them out. */
+fun Screen.albumLocked(items: List<Media>, done: () -> Unit = {}) {
+    val list = files(items)
+    val inNow = items.mapTo(HashSet()) { Locked.entry(it)?.album }
+    fun after(said: String): (Boolean) -> Unit = { ok -> if (ok) { done(); tell(this, said) } else tell(this, UNSAVED) }
+    val sheet = Sheet(this, "Album")
+    sheet.item("New album", R.drawable.ic_plus) {
+        askName("New album", "", "Add") { name -> Locked.edit({ it.put(list, it.newAlbum(name)) }, after("Added to $name")) }
+    }
+    for (a in Locked.albums) sheet.item(a.name, R.drawable.ic_albums, on = inNow == setOf(a.id)) { Locked.edit({ it.put(list, a.id) }, after("Added to ${a.name}")) }
+    if (inNow.any { id -> Locked.albums.any { it.id == id } }) sheet.item("Take out of album", R.drawable.ic_close, "It stays in Locked") {
+        Locked.edit({ it.put(list, null) }, after("Taken out of the album"))
+    }
+    sheet.show()
+}
+
 /** Moves photos back to the folders they came from. */
 fun Screen.release(items: List<Media>, done: () -> Unit = {}) {
     val list = items.mapNotNull(Locked::entry)
