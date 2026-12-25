@@ -216,6 +216,33 @@ class LockedStore(
         } catch (x: Exception) { temp.delete(); wipe(e); throw x }
     }
 
+    /**
+     * Encrypts and checks a file that another app handed over and that was never in the gallery. There is no original to remove:
+     * what the sender keeps is its own business. [length] is what the sender said, or below 0.
+     */
+    fun take(m: Media, length: Long, from: () -> InputStream, thumb: ByteArray?, tick: (Int) -> Unit): Entry {
+        val id = random(16)
+        // Its own number stands for the gallery one, so it never meets a photo that is there.
+        val e = Entry.of(id.hex(), m).let { it.copy(from = it.media.id, arriving = false) }
+        val temp = File(items, "${e.file}.tmp")
+        try {
+            val sha = from().use { Sealed.write(temp, id, root, e.json(), it, tick) }.hex()
+            step("sealed")
+            val size = Sealed(temp, root).use { s ->
+                if (length >= 0 && s.size != length || s.stream().drain(tick) != sha) throw IOException("The copy differs")
+                s.size
+            }
+            try {
+                thumb?.let { b -> Sealed.write(small(e), twin(e.file), root, JSONObject(), b.inputStream()) }
+            } catch (x: Exception) { small(e).delete() }
+            temp.moveTo(file(e))
+            step("named")
+            val there = e.copy(sha = sha, media = e.media.copy(size = size))
+            arrive(listOf(there))
+            return there
+        } catch (x: Exception) { temp.delete(); try { destroy(listOf(e)) } catch (y: Exception) { /* Only the index is behind. */ }; throw x }
+    }
+
     /** True if this one is moved, not copied, so it needs no room. */
     fun instant(m: Media) = m.video && m.size > big && bodies.isNotEmpty() && gallery.file(m) != null
 
@@ -368,7 +395,7 @@ class LockedStore(
             step("announced")
             val wrote = open(e).use { gallery.write(place.uri, it.stream(), tick) }
             // For a moved video the stored hash is only about its ends, which are checked while being read.
-            if (!e.cut && wrote != e.sha) throw IOException("The locked file is damaged")
+            if (!e.cut && e.sha.isNotEmpty() && wrote != e.sha) throw IOException("The locked file is damaged")
             step("written")
             if (gallery.read(place.uri).stream.use { it.drain(tick) } != wrote) throw IOException("The copy differs")
             step("compared")

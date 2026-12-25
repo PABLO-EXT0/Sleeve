@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
@@ -217,6 +218,11 @@ class Sheet(private val s: Screen, title: String? = null) {
         }
         list.addView(r)
         return this
+    }
+
+    /** Puts an app's own icon, in its colours, on the row added last. */
+    fun picture(own: Drawable) {
+        ((list.getChildAt(list.childCount - 1) as ViewGroup).getChildAt(0) as ImageView).apply { imageTintList = null; setImageDrawable(own) }
     }
 
     /** Stays until [close]. */

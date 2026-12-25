@@ -36,7 +36,9 @@ import javax.crypto.Cipher
 /** The locked album: first the gate, and behind it a grid like any other. Photos on their way in go through here too. */
 class LockedActivity : GridScreen() {
     /** Photos another screen wants to move in. It gets [done] when they are gone from there. */
-    class Intake(val from: Screen, val items: List<Media>, val done: () -> Unit)
+    class Intake(val from: Screen, val items: List<Media>, val fresh: List<Incoming> = emptyList(), val ended: ((String?) -> Unit)? = null, val done: () -> Unit) {
+        val size get() = items.size + fresh.size
+    }
 
     private lateinit var grid: MediaGrid
     private lateinit var headline: Headline
@@ -136,6 +138,7 @@ class LockedActivity : GridScreen() {
         grid.show(emptyList()) { Sections.DAY }
         headline.count = -1
         val moving = coming != null
+        if (moving) coming?.ended?.invoke("Moving stopped because you left the app. Open Locked to see what is there.")
         coming = null
         close()
         // On the way out nothing is asked: a finger is only wanted when the album is opened.
@@ -316,7 +319,12 @@ class LockedActivity : GridScreen() {
     }
 
     // Finishing comes first, so that locking knows the screen is leaving.
-    override fun finish() { super.finish(); Locked.lock() }
+    override fun finish() {
+        // Left with files still waiting, say on the back arrow at the PIN.
+        coming?.ended?.invoke(STAYED_PUT)
+        coming = null
+        super.finish(); Locked.lock()
+    }
 
     override fun onDestroy() {
         // The question lies on top of this screen and goes with it.
@@ -392,7 +400,7 @@ class LockedActivity : GridScreen() {
             ), "Start a new album") { Locked.stopProtecting(true); Locked.place.forget(); introduce() }
             else -> {}
         }
-        prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.items.size == 1) "this" else "these"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
+        prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.size == 1) "this" else "these ${coming!!.size}"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
         offer = Locked.keys.touch
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) offerTouch()
     }
@@ -583,20 +591,22 @@ class LockedActivity : GridScreen() {
     private fun bring() {
         val c = coming ?: return
         gate.rest("Locked", "Moving in. Keep the app open until this is done.")
-        if (!PhoneGallery(this).whole) {
+        val list = c.items.distinctBy { it.id }
+        if (list.isNotEmpty() && !PhoneGallery(this).whole) {
             if (asked) return leave("Allow access to photo locations first. Without it a photo would lose its location.")
             asked = true
             return allow.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }
-        val list = c.items.distinctBy { it.id }
-        if (list.isEmpty()) return leave(STAYED)
+        if (list.isEmpty() && c.fresh.isEmpty()) return leave(STAYED)
         // One at a time only needs room for the file that is being moved.
-        val least = list.minOf { room(it) } + SPARE
+        val least = (list.map { room(it) } + c.fresh.map { maxOf(it.size, 0) }).min() + SPARE
         if (Locked.free() < least) return leave("Not enough free space. Moving needs ${bytes(least)} free.")
+        // Files that are not in the gallery have no originals to ask about.
+        if (list.isEmpty()) return moveIn(list, c.size, c.fresh)
         // Asked once, before the work, so each original can go as soon as its copy has been checked.
         actions.write(list, refused = { if (Locked.open && coming != null) leave(STAYED) }) { allowed ->
             // If the album locked behind the question, nothing has happened yet.
-            if (Locked.open && coming != null) moveIn(allowed, list.size)
+            if (Locked.open && coming != null) moveIn(allowed, list.size + c.fresh.size, c.fresh)
         }
     }
     private var asked = false
@@ -605,8 +615,10 @@ class LockedActivity : GridScreen() {
 
     private fun room(m: Media) = if (quick(m)) 0 else m.size
 
-    private fun moveIn(list: List<Media>, wanted: Int) {
-        work("Moving to Locked", list.sumOf { if (quick(it)) 2 * LockedStore.endsFor(it.size) else it.size } * 2, passes = 2, task = { store, tick ->
+    private fun moveIn(list: List<Media>, wanted: Int, fresh: List<Incoming>) {
+        val context = applicationContext
+        val total = list.sumOf { if (quick(it)) 2 * LockedStore.endsFor(it.size) else it.size } + fresh.sumOf { maxOf(it.size, 0) }
+        work("Moving to Locked", total * 2, passes = 2, task = { store, tick ->
             val moved = ArrayList<Entry>()
             val waiting = ArrayList<Entry>()
             val batch = ArrayList<Entry>()
@@ -636,6 +648,10 @@ class LockedActivity : GridScreen() {
                     if (batch.sumOf { it.media.size } >= BATCH || batch.size >= 20) flush()
                 }
                 flush()
+                for (f in fresh) {
+                    if (Locked.free() < f.size + SPARE) { full = maxOf(full, f.size + SPARE); continue }
+                    try { moved += f.into(context, store, tick) } catch (e: Stopped) { throw e } catch (e: Exception) { Locked.warn("Taking a file in failed", e) }
+                }
             } catch (e: Exception) {
                 // Stopped, or locked in the meantime. Copies that were never noted have their originals, and can go.
                 Locked.warn("Moving in stopped", e)
@@ -677,8 +693,12 @@ class LockedActivity : GridScreen() {
     private fun finished(moved: Int, wanted: Int, note: String?, how: String?) {
         if (moved > 0) coming?.done?.invoke()
         val said = when {
+            // Sleeve can't delete what belongs to the app that sent it.
+            moved == wanted && coming?.fresh?.isNotEmpty() == true -> "Moved to Locked. The app that sent ${if (wanted == 1) "it" else "them"} may still have its own copy."
             moved == wanted -> "Moved to Locked"
             note != null -> note
+            // They came from another app, so they may never have been in the gallery.
+            coming?.fresh?.isNotEmpty() == true -> if (moved > 0) "Moved $moved of $wanted to Locked. Send the others again." else STAYED_PUT
             moved > 0 -> "Some were moved to Locked. The others are still in the gallery."
             else -> STAYED
         }
@@ -689,8 +709,10 @@ class LockedActivity : GridScreen() {
     /** Back to where the photos came from, with a word on how it went. */
     private fun leave(message: String) {
         val to = coming?.from
+        val ended = coming?.ended
         coming = null
         finish()
+        if (ended != null) return ended(message)
         to?.window?.decorView?.postDelayed({ if (!to.isDestroyed && !to.isFinishing) to.notice(message) }, 350)
     }
 
@@ -703,5 +725,6 @@ class LockedActivity : GridScreen() {
         /** How much is copied before its originals are removed. */
         private const val BATCH = 200_000_000L
         private const val STAYED = "Nothing was moved. Everything is still in the gallery."
+        private const val STAYED_PUT = "Nothing was moved."
     }
 }

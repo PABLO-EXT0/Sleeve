@@ -277,6 +277,32 @@ class LockedScreenTest {
         assertEquals(1, told); assertNotNull(File(app.filesDir, "locked/items").list()!!.single())
     }
 
+    @Test fun whatAnotherAppSendsMovesInAfterThePin() {
+        setUpAlbum(); a.finish(); calm(); c.close()
+        ShadowContentResolver.registerProviderInternal("other.app.files", HandoverTest.Sender().apply { attachInfo(app, ProviderInfo().apply { authority = "other.app.files" }) })
+        File(app.cacheDir, "sent-a.jpg").writeBytes(jpeg(900, 600))
+        val from = Robolectric.buildActivity(ButtonsActivity::class.java).also { open += it }.setup().get()
+        var said: String? = null
+        val sent = Incoming.of(app, Uri.parse("content://other.app.files/a.jpg"))!!
+        LockedActivity.intake = LockedActivity.Intake(from, emptyList(), listOf(sent), { said = it }) {}
+        start(Intent(app, LockedActivity::class.java).putExtra("intake", true)); shot("received-pin")
+        type("123456"); repeat(5) { calm() }
+        assertEquals("Moved to Locked. The app that sent it may still have its own copy.", said)
+        assertTrue(a.isFinishing)
+        assertEquals(1, File(app.filesDir, "locked/items").list()!!.size)
+    }
+
+    /** Backing out at the PIN tells the sender's side too. */
+    @Test fun backingOutAtThePinSaysNothingMoved() {
+        setUpAlbum(); a.finish(); calm(); c.close()
+        val from = Robolectric.buildActivity(ButtonsActivity::class.java).also { open += it }.setup().get()
+        var said: String? = null
+        LockedActivity.intake = LockedActivity.Intake(from, emptyList(), listOf(Incoming(Uri.parse("content://other.app.files/a.jpg"), "a.jpg", "image/jpeg", 5)), { said = it }) {}
+        start(Intent(app, LockedActivity::class.java).putExtra("intake", true))
+        a.finish(); calm()
+        assertEquals("Nothing was moved.", said)
+    }
+
     @Test fun asksForAllFilesAccessBeforeLockingABigVideo() {
         setUpAlbum(); a.finish(); calm(); c.close()
         val m = gallery.put(1, ByteArray(10), "VID_1.mp4", true).copy(size = 500_000_000)
