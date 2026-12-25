@@ -52,16 +52,12 @@ class Colors(black: Boolean = false) {
     val mark = 0xFFFFC93A.toInt()
     val onMark = 0xFF1A1206.toInt()
     val active = mark
-    /** Bars, sheets and dialogs are [panel] with [ink] on them, and what is chosen in them is [picked] with [onPicked]. All dark. */
-    val panel = 0xFF241E1B.toInt()
-    val ink = 0xFFFFF5E0.toInt()
-    val softInk = 0xFFBDB09C.toInt()
-    val picked = 0xFF4A3D33.toInt()
-    val onPicked = mark
-    /** For lines, knobs and words on photos and strong colours, and for what goes on light ones. */
-    val light = 0xFFFFF5E0.toInt()
-    val deep = 0xFF1A1206.toInt()
-    /** For throwing away and keeping, with [light] on them. */
+    /** Bars and sheets are cream with ink on them. The chosen tab is the other way round. */
+    val cream = 0xFFFFF5E0.toInt()
+    val ink = 0xFF1A1206.toInt()
+    val onInk = 0xFFFFE7A6.toInt()
+    val softInk = 0xFF6B5B45.toInt()
+    /** For throwing away and keeping, with cream on them. */
     val bin = 0xFFD63C26.toInt()
     val keep = 0xFF1F8A52.toInt()
 }
@@ -180,7 +176,7 @@ fun View.insets(block: (l: Int, t: Int, r: Int, b: Int) -> Unit) {
     }
 }
 
-/** A dark sheet of choices that slides up from the bottom. Anything added to [list] by hand should be [Colors.ink] too. */
+/** A cream sheet of choices that slides up from the bottom. Anything added to [list] by hand should be [Colors.ink] too. */
 class Sheet(private val s: Screen, title: String? = null) {
     val dialog = Dialog(s, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
     val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
@@ -232,7 +228,7 @@ class Sheet(private val s: Screen, title: String? = null) {
         val body = LinearLayout(s).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(s.colors.panel)
+                setColor(s.colors.cream)
                 val r = dp(30).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             setPadding(0, dp(22), 0, dp(14))
@@ -250,7 +246,7 @@ class Sheet(private val s: Screen, title: String? = null) {
             setWindowAnimations(android.R.style.Animation_InputMethod)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             WindowCompat.setDecorFitsSystemWindows(this, false)
-            WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = false
+            WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = true
         }
         s.track(dialog)
         dialog.show()
@@ -259,10 +255,10 @@ class Sheet(private val s: Screen, title: String? = null) {
     }
 }
 
-private fun Screen.question() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+private fun Screen.question() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
 
 private fun AlertDialog.dress(s: Screen) {
-    window!!.setBackgroundDrawable(InsetDrawable(window!!.decorView.shape(s.colors.panel, 30), s.dp(20)))
+    window!!.setBackgroundDrawable(InsetDrawable(window!!.decorView.shape(s.colors.cream, 30), s.dp(20)))
     for (b in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) getButton(b)?.apply { setTextColor(s.colors.ink); typeface = Fonts.bold; isAllCaps = false }
 }
 

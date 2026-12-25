@@ -28,7 +28,7 @@ class ButtonsActivity : PreviewScreen() {
                 fitLabels(this, (MeasureSpec.getSize(w) - paddingLeft - paddingRight) / childCount)
                 super.onMeasure(w, h)
             }
-        }.apply { fixed = 1; background = shape(colors.panel, 28); setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        }.apply { fixed = 1; background = shape(colors.cream, 28); setPadding(dp(6), dp(6), dp(6), dp(6)) }
         bar.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(4), dp(12), 0) }
         frame("Buttons", bar, hint("Hold a button to move it"))
         for (a in Acts.all) if (alone(a)) body.addView(line(a))

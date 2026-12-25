@@ -319,7 +319,7 @@ class ViewerActivity : Screen() {
             setPadding(dp(14), dp(8), dp(16), dp(8))
             setOnClickListener { now()?.let { writeNote(it) } }
         }
-        tools = LinearLayout(this).apply { background = shape(colors.panel, 28); setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        tools = LinearLayout(this).apply { background = shape(colors.cream, 28); setPadding(dp(6), dp(6), dp(6), dp(6)) }
         fun add(icon: Int, label: String, tap: (Media) -> Unit) =
             tool(icon, label, colors.ink) { now()?.let(tap) }.apply { background = ripple(null, 22) }.also(tools::addView)
         when (source) {

@@ -112,7 +112,7 @@ abstract class GridScreen : Screen() {
         }
         dock = FrameLayout(this).apply {
             tag = "dock"
-            background = shape(colors.panel, 30)
+            background = shape(colors.cream, 30)
             elevation = dp(8).toFloat()
             setPadding(dp(6), dp(6), dp(6), dp(6))
             isClickable = true
@@ -213,7 +213,7 @@ abstract class GridScreen : Screen() {
     }
 
     /** A round cream button for the top of the screen. */
-    protected fun knob(icon: Int, label: String, tap: () -> Unit) = iconButton(icon, label, colors.ink) { tap() }.apply { background = ripple(colors.panel, 24) }
+    protected fun knob(icon: Int, label: String, tap: () -> Unit) = iconButton(icon, label, colors.ink) { tap() }.apply { background = ripple(colors.cream, 24) }
 
     /** The title with buttons beside it. */
     protected fun heading(title: View, vararg buttons: View) = row(title, *buttons).apply {
@@ -352,9 +352,9 @@ class MainActivity : GridScreen() {
         current?.matchColumns()
         nav.removeAllViews()
         listOf(R.drawable.ic_photos to "Photos", R.drawable.ic_screens to "Screenshots", R.drawable.ic_albums to "Albums").forEachIndexed { i, (icon, label) ->
-            nav.addView(tool(icon, label, if (i == t) colors.onPicked else colors.ink) { show(i) }.apply {
+            nav.addView(tool(icon, label, if (i == t) colors.onInk else colors.ink) { show(i) }.apply {
                 isSelected = i == t
-                background = if (i == t) shape(colors.picked, 24) else ripple(null, 24)
+                background = if (i == t) shape(colors.ink, 24) else ripple(null, 24)
                 if (moved && i == t) popIcon()
             }, LinearLayout.LayoutParams(0, dp(54), 1f))
         }
@@ -459,7 +459,7 @@ class GridActivity : GridScreen() {
         }
         if (key == "copies") buttons += text("Select extras", 15f, colors.ink, Fonts.bold).apply {
             extras = this
-            gravity = Gravity.CENTER; setPadding(dp(20), 0, dp(20), 0); background = ripple(colors.panel, 24)
+            gravity = Gravity.CENTER; setPadding(dp(20), 0, dp(20), 0); background = ripple(colors.cream, 24)
             layoutParams = LinearLayout.LayoutParams(-2, dp(48))
             setOnClickListener { grid.pick(Library.spares().map { it.id }, true) }
         }
@@ -491,7 +491,7 @@ class GridActivity : GridScreen() {
         f.requestFocus()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         val pill = row(f, iconButton(R.drawable.ic_close, "Clear", colors.ink) { f.setText("") }).apply {
-            background = shape(colors.panel, 25)
+            background = shape(colors.cream, 25)
             f.layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
         }
         return LinearLayout(this).apply {

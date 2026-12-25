@@ -100,13 +100,13 @@ class CleanActivity : Screen() {
         title = text("", 34f, font = Fonts.gothic).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; ViewCompat.setAccessibilityHeading(this, true) }
         count = text("", 13f, colors.soft).apply { setPadding(0, dp(1), 0, 0) }
         total = text("", 15f, colors.ink, Fonts.bold).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = ripple(colors.panel, 24)
+            gravity = Gravity.CENTER_VERTICAL; background = ripple(colors.cream, 24)
             setPaddingRelative(dp(14), 0, dp(18), 0); compoundDrawablePadding = dp(7)
             setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_trash)!!.mutate().apply { setTint(colors.ink) }, null, null, null)
             setOnClickListener { look(true) }
         }
         val head = row(
-            iconButton(R.drawable.ic_back, "Back", colors.ink) { onBackPressedDispatcher.onBackPressed() }.apply { background = ripple(colors.panel, 24) },
+            iconButton(R.drawable.ic_back, "Back", colors.ink) { onBackPressedDispatcher.onBackPressed() }.apply { background = ripple(colors.cream, 24) },
             LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(count) }, total,
         ).apply {
             setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -115,12 +115,12 @@ class CleanActivity : Screen() {
         }
         pile = Swipes(this).apply { onDecided = { show(); if (session?.left == 0 && !busy && session!!.tossed.isNotEmpty()) look(true) }; onOpen = ::open }
         end = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(32), 0, dp(32), 0) }
-        fun big(icon: Int, label: String, back: Int, tap: () -> Unit) = tool(icon, label, colors.light) { tap() }.apply {
+        fun big(icon: Int, label: String, back: Int, tap: () -> Unit) = tool(icon, label, colors.cream) { tap() }.apply {
             background = ripple(back, 24); (getChildAt(1) as TextView).apply { textSize = 14f; typeface = Fonts.bold }
         }
         undo = tool(R.drawable.ic_undo, "Undo", colors.ink) { pile.undo() }.apply { background = ripple(null, 24) }
         dock = LinearLayout(this).apply {
-            background = shape(colors.panel, 30); setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = shape(colors.cream, 30); setPadding(dp(6), dp(6), dp(6), dp(6))
             addView(big(R.drawable.ic_trash, "Delete", colors.bin) { pile.decide(true) })
             addView(undo)
             addView(big(R.drawable.ic_check, "Keep", colors.keep) { pile.decide(false) })
@@ -195,14 +195,14 @@ class CleanActivity : Screen() {
         lookText = text("", 15f, colors.soft).apply { setPadding(dp(18), 0, dp(18), dp(14)); setLineSpacing(0f, 1.2f) }
         look = Tab(this, grid, LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(iconButton(R.drawable.ic_back, "Back", colors.ink) { look(false) }.apply { background = ripple(colors.panel, 24) },
+            addView(iconButton(R.drawable.ic_back, "Back", colors.ink) { look(false) }.apply { background = ripple(colors.cream, 24) },
                 LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(14), dp(8), dp(14), 0) })
             addView(lookTitle, LinearLayout.LayoutParams(-1, dp(82)).apply { marginEnd = dp(18) })
             addView(lookText)
         })
-        go = button("") { bin() }.apply { background = ripple(colors.bin, 24); setTextColor(colors.light); setPadding(dp(8), 0, dp(8), 0) }
+        go = button("") { bin() }.apply { background = ripple(colors.bin, 24); setTextColor(colors.cream); setPadding(dp(8), 0, dp(8), 0) }
         lookBar = LinearLayout(this).apply {
-            background = shape(colors.panel, 30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6)); isClickable = true
+            background = shape(colors.cream, 30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6)); isClickable = true
             addView(go, LinearLayout.LayoutParams(-1, dp(56)))
         }
         root.addView(look, FrameLayout.LayoutParams(-1, -1))

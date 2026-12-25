@@ -208,7 +208,7 @@ class CompareActivity : Screen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(row(
-                iconButton(R.drawable.ic_back, "Back", colors.ink) { finish() }.apply { background = ripple(colors.panel, 24) },
+                iconButton(R.drawable.ic_back, "Back", colors.ink) { finish() }.apply { background = ripple(colors.cream, 24) },
                 View(context), link, pill("Keep both", null) { finish() },
             ).apply {
                 getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
@@ -227,7 +227,7 @@ class CompareActivity : Screen() {
     }
 
     private fun pill(label: String, icon: Int?, tap: () -> Unit) = text(label, 15f, colors.ink, Fonts.bold).apply {
-        gravity = Gravity.CENTER; background = ripple(colors.panel, 24); isFocusable = true
+        gravity = Gravity.CENTER; background = ripple(colors.cream, 24); isFocusable = true
         setPaddingRelative(dp(if (icon == null) 20 else 14), 0, dp(20), 0); compoundDrawablePadding = dp(7)
         if (icon != null) setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(icon)!!.mutate(), null, null, null)
         setOnClickListener { tap() }

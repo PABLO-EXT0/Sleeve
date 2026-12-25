@@ -56,14 +56,14 @@ class Gate(private val s: Screen, private val back: () -> Unit) : LinearLayout(s
         setOnEditorActionListener { _, _, _ -> enter(); true }
         doAfterTextChanged { if (!it.isNullOrEmpty()) say(plain) }
     }
-    private val pill = s.row(field, s.iconButton(R.drawable.ic_check, "OK", s.colors.onPicked) { enter() }.apply { background = s.ripple(s.colors.picked, 22) }).apply {
-        background = shape(s.colors.panel, 30); setPadding(dp(18), dp(6), dp(6), dp(6))
+    private val pill = s.row(field, s.iconButton(R.drawable.ic_check, "OK", s.colors.onInk) { enter() }.apply { background = s.ripple(s.colors.ink, 22) }).apply {
+        background = shape(s.colors.cream, 30); setPadding(dp(18), dp(6), dp(6), dp(6))
         field.layoutParams = LayoutParams(0, dp(48), 1f)
     }
     private val points = LinearLayout(s).apply { orientation = VERTICAL }
     private val words = LinearLayout(s).apply {
         orientation = VERTICAL
-        addView(s.iconButton(R.drawable.ic_back, "Back", s.colors.ink) { back() }.apply { background = s.ripple(s.colors.panel, 24) }, LayoutParams(dp(48), dp(48)).apply { setMargins(dp(14), dp(8), dp(14), dp(10)) })
+        addView(s.iconButton(R.drawable.ic_back, "Back", s.colors.ink) { back() }.apply { background = s.ripple(s.colors.cream, 24) }, LayoutParams(dp(48), dp(48)).apply { setMargins(dp(14), dp(8), dp(14), dp(10)) })
         addView(title.apply { setPadding(dp(18), 0, dp(18), 0) })
         addView(message.apply { setPadding(dp(18), dp(8), dp(18), 0) })
         addView(ScrollView(s).apply { addView(points) }, LayoutParams(-1, 0, 1f))
@@ -76,7 +76,7 @@ class Gate(private val s: Screen, private val back: () -> Unit) : LinearLayout(s
     private val list = words.getChildAt(3)
     private val pad = LinearLayout(s).apply {
         orientation = VERTICAL
-        background = shape(s.colors.panel, 30)
+        background = shape(s.colors.cream, 30)
         setPadding(dp(6), dp(6), dp(6), dp(6))
         for (line in listOf("123", "456", "789", "<0>")) addView(LinearLayout(s).apply { for (k in line) addView(key(k), LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) })
     }
@@ -116,7 +116,7 @@ class Gate(private val s: Screen, private val back: () -> Unit) : LinearLayout(s
             setOnClickListener { feel(it); if (n > 0) typed[--n] = '\u0000'; dots.n = n }
             setOnLongClickListener { clear(); true }
         }
-        '>' -> icon(R.drawable.ic_check, "OK", s.colors.onPicked).apply { background = s.ripple(s.colors.picked, 24); setOnClickListener { feel(it); enter() } }
+        '>' -> icon(R.drawable.ic_check, "OK", s.colors.onInk).apply { background = s.ripple(s.colors.ink, 24); setOnClickListener { feel(it); enter() } }
         else -> s.text(k.toString(), 38f, s.colors.ink, Fonts.gothic).apply {
             gravity = Gravity.CENTER; background = s.ripple(s.colors.ink and 0xFFFFFF or 0x0F000000, 24); isFocusable = true
             setOnClickListener { feel(it); type(k) }

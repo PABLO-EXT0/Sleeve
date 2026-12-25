@@ -63,7 +63,7 @@ class Playback(private val v: ViewerActivity) {
     }
     val bar = LinearLayout(v).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = shape(v.colors.panel, 28)
+        background = shape(v.colors.cream, 28)
         setPadding(dp(4), dp(4), dp(4), dp(4))
     }
     private var laid: Boolean? = null

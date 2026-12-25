@@ -306,7 +306,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         node.isSelected = m.id in picked
         node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK); node.isLongClickable = true
         val date = DateUtils.formatDateTime(context, m.taken, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR)
-        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + (if (m.favorite) ", favorite" else "") + (if (m.light) ", light protection" else "") + (if (Later.due(m) != null) ", will be deleted later" else "") + if (Notes.has(m)) ", has a note" else ""
+        node.contentDescription = (if (m.video) "Video, ${clock(m.duration)}, " else "Photo, ") + date + (if (m.favorite) ", favorite" else "") + (if (Later.due(m) != null) ", will be deleted later" else "") + if (Notes.has(m)) ", has a note" else ""
     }
 
     private val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMyyyy"))
@@ -385,7 +385,7 @@ class MediaGrid(s: Screen) : Stack(s) {
         c.save()
         c.translate(x, y)
         if (on > 0) {
-            fill.color = s.colors.deep; fill.alpha = (on * 255).toInt()
+            fill.color = s.colors.ink; fill.alpha = (on * 255).toInt()
             c.drawRoundRect(0f, 0f, w, w, r, r, fill)
         }
         val k = (1 - minOf(0.16f, 20 * d / w) * on) * if (pressed == i) 0.97f else 1f
@@ -412,15 +412,9 @@ class MediaGrid(s: Screen) : Stack(s) {
             c.drawLine(17 * d, 16 * d, 17 * d, 12.8f * d, line); c.drawLine(17 * d, 16 * d, 19.2f * d, 17 * d, line)
             c.drawText(left, 26 * d, 20.3f * d, small)
         }
-        if (m.light && !tiny) {
-            small.color = -1; small.textSize = 12 * d
-            val t = small.measureText("Light")
-            c.drawRoundRect(w - t - 18 * d, 6 * d, w - 6 * d, 26 * d, 10 * d, 10 * d, shade)
-            c.drawText("Light", w - t - 12 * d, 20.3f * d, small)
-        }
         if (!tiny && Notes.has(m)) {
             c.save(); c.translate((if (m.favorite) 25 else 6) * d, w - 23 * d); c.scale(d * 0.7f, d * 0.7f)
-            line.color = s.colors.deep; line.strokeWidth = 2f
+            line.color = s.colors.ink; line.strokeWidth = 2f
             c.drawPath(sheet, heartEdge); c.drawPath(sheet, heartFill); c.drawPath(written, line); c.restore()
         }
         c.restore()

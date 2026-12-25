@@ -333,43 +333,6 @@ class LockedTest {
         }
     }
 
-    @Test fun fullProtectionKeepsTheVideoWhereverItIsKilled() {
-        val a = data(400_000)
-        for (lost in listOf(false, true)) for (at in 0..10) {
-            dir.deleteRecursively(); own.deleteRecursively(); camera.deleteRecursively(); gallery.items.clear()
-            val (m, _) = video(1, a)
-            videos().move(m) {}
-            val s = videos()
-            var n = 0
-            s.step = { if (n++ == at) throw Killed() }
-            val cut = try { val old = s.light().single(); s.adopt(old, s.fortify(old) {}); false } catch (e: Killed) { true }
-            if (lost) listOf("index", "index.old", "index.new").forEach { File(dir, it).delete() }
-            val after = videos().apply { settle(true) }
-            val what = "step $at, index lost $lost"
-            assertEquals(what, 1, after.entries.size)
-            assertArrayEquals(what, a, content(after, after.entries[0]))
-            assertEquals(what, 1, File(dir, "items").list()!!.count { !it.endsWith(".tmp") })
-            if (!cut) {
-                assertTrue(at > 2)
-                assertTrue(after.light().isEmpty()); assertEquals(0, own.list()!!.count { it != ".nomedia" })
-                after.release(after.entries[0]) {}
-                assertArrayEquals(a, gallery.items.values.single().bytes)
-                break
-            }
-        }
-    }
-
-    @Test fun aVideoMovedOutWhileBeingProtectedStaysOut() {
-        val (m, f) = video(1, data(300_000))
-        videos().move(m) {}
-        val s = videos()
-        val old = s.light().single()
-        val new = s.fortify(old) {}
-        s.release(old) {}
-        s.adopt(old, new)
-        assertTrue(s.entries.isEmpty()); assertTrue(f.exists()); assertEquals(0, File(dir, "items").list()!!.size)
-    }
-
     @Test fun originalsGoAsSoonAsTheirCopiesAreNoted() {
         val a = data(100_000)
         val m = gallery.put(1, a)

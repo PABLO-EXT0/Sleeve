@@ -56,7 +56,7 @@ object Frames {
     /** Dark or light, whichever reads better on [color]. */
     private fun on(color: Int): Int {
         val back = ColorUtils.setAlphaComponent(color, 255)
-        return listOf(colors.deep, colors.light).maxBy { ColorUtils.calculateContrast(it, back) }
+        return listOf(colors.ink, colors.cream).maxBy { ColorUtils.calculateContrast(it, back) }
     }
     private val colors = Colors()
 

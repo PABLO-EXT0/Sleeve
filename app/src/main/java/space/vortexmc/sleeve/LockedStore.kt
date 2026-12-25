@@ -33,14 +33,12 @@ class Stopped : Exception()
  * A photo or video in the locked album. [media] is how it is shown, with a number of its own. [from] is the number it had in the gallery and [volume] the storage it was on.
  * [arriving] means that the original may still be there, and [out] is the copy that is being put back into the gallery.
  */
-data class Entry(val file: String, val media: Media, val from: Long, val volume: String, val sha: String, val arriving: Boolean, val out: String? = null, val was: String? = null,
-    /** The lightly protected file that this fully encrypted one takes the place of. */
-    val over: String? = null) {
+data class Entry(val file: String, val media: Media, val from: Long, val volume: String, val sha: String, val arriving: Boolean, val out: String? = null, val was: String? = null) {
     /** A big video that was moved, not copied: [was] is where its file lay, and only its two ends are encrypted. */
     val cut get() = was != null
     val original: Uri get() = media.copy(id = from, volume = volume).uri
 
-    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).put("over", over).apply {
+    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).apply {
         media.run {
             put("video", video).put("name", name).put("bucketId", bucketId).put("bucket", bucket).put("path", path).put("mime", mime).put("taken", taken).put("modified", modified)
             put("size", size).put("width", width).put("height", height).put("duration", duration).put("favorite", favorite)
@@ -56,7 +54,7 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
             Entry(file, Media(
                 number(file), o.getBoolean("video"), o.getString("name"), o.getLong("bucketId"), o.getString("bucket"), o.getString("path"), Media.LOCKED, o.getString("mime"),
                 o.getLong("taken"), o.getLong("modified"), o.optLong("whole", o.getLong("size")), o.getInt("width"), o.getInt("height"), o.getLong("duration"), o.getBoolean("favorite"),
-            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null, if (o.has("over")) o.getString("over") else null)
+            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null)
         }
     }
 }
@@ -124,7 +122,6 @@ class LockedStore(
             try { Sealed(File(items, f), root).use { Entry.of(it.head) } } catch (e: Exception) { Log.w("Sleeve", "Unreadable file: ${e.javaClass.simpleName}"); null }
         }
         entries = known.filter { it.file in have } + found
-        replaced(names)
         // It was moved out completely, and only the note about it is missing.
         known.filter { it.file !in have && it.out?.startsWith(FILE) == false }.forEach { giveBack(it, it.out!!) }
         if (recipes.isNotEmpty()) gallery.dropRecipes(recipes)
@@ -147,22 +144,6 @@ class LockedStore(
     private fun hidden(d: File) = (d.isDirectory || d.mkdirs()) && File(d, NOMEDIA).run { exists() || try { createNewFile() } catch (e: IOException) { false } }
 
     private fun body(e: Entry) = bodies.map { File(it, e.file) }.firstOrNull { it.exists() }
-
-    /** A video that was being fully encrypted when the app was closed. Exactly one of the two stays. */
-    private fun replaced(noted: Set<String>) {
-        for (n in entries.filter { it.over != null }) {
-            val old = n.over!!
-            if (n.file in noted) {
-                // The new one counts. What is left of the old one goes.
-                val there = entries.firstOrNull { it.file == old }
-                if (there != null) { wipe(there); change(there, null) } else bodies.forEach { File(it, old).delete() }
-            } else {
-                // Never noted: it goes, as long as the old one is whole.
-                val there = entries.firstOrNull { it.file == old } ?: continue
-                if (body(there)?.length() == there.media.size) { wipe(n); change(n, null) }
-            }
-        }
-    }
 
     private fun parse(f: File): JSONObject? = try { JSONObject(String(root.use { unbox(hmac(it, INDEX), f.readBytes(), INDEX) })) } catch (e: Exception) { null }
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -435,41 +416,6 @@ class LockedStore(
     // Looking
 
     fun open(e: Entry) = Sealed(file(e), root, bodies)
-
-    // Full protection, later
-
-    /** Those of which only the start and the end are encrypted. */
-    fun light() = entries.filter { it.cut && !it.arriving && it.out == null }
-
-    /**
-     * Encrypts all of a moved video into a new file beside the old one, and checks it. Nothing that exists is touched, so this
-     * may run while the album is being looked at. [adopt] or [discard] what it returns.
-     */
-    fun fortify(e: Entry, tick: (Int) -> Unit): Entry {
-        val id = random(16)
-        val new = Entry.of(id.hex(), e.media).let { e.copy(file = id.hex(), media = it.media.copy(id = it.media.id, size = e.media.size, light = false), was = null, over = e.file) }
-        val temp = File(items, "${new.file}.tmp")
-        try {
-            val sha = open(e).use { s -> Sealed.write(temp, id, root, new.json(), s.stream(), tick) }.hex()
-            step("sealed")
-            if (Sealed(temp, root).use { it.stream().drain(tick) } != sha) throw IOException("The copy differs")
-            preview(e)?.let { b -> Sealed.write(small(new), twin(new.file), root, JSONObject(), b.inputStream()) }
-            return new.copy(sha = sha)
-        } catch (x: Exception) { discard(new); throw x }
-    }
-
-    fun discard(new: Entry) { File(items, "${new.file}.tmp").delete(); small(new).delete() }
-
-    /** Puts the fully encrypted one in the place of [old], unless that has been moved out or deleted in the meantime. */
-    fun adopt(old: Entry, new: Entry) {
-        if (old !in entries) return discard(new)
-        File(items, "${new.file}.tmp").moveTo(file(new))
-        step("named")
-        entries = entries.map { if (it.file == old.file) new else it }
-        save()
-        step("noted")
-        wipe(old)
-    }
     fun preview(e: Entry): ByteArray? = try { Sealed(small(e), root).use { it.all() } } catch (x: Exception) { null }
 
     companion object {

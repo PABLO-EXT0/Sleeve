@@ -272,16 +272,6 @@ class LockedScreenTest {
         assertNull(shadowOf(app).nextStartedActivity)
     }
 
-    @Test fun aLightVideoIsMarkedAndCanBeFullyProtected() {
-        setUpAlbum()
-        val source = File(app.cacheDir, "VID_1.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(LockedStore.BIG + 1000) } }
-        val m = gallery.put(1, ByteArray(10), "VID_1.mp4", true).copy(size = source.length())
-        gallery.files[m.uri.toString()] = source
-        Locked.worker.submit { assertNotNull(Locked.store!!.move(m) {}) }.get()
-        Locked.refresh(); lay(); calm()
-        assertTrue(says("light protection")); shot("light")
-    }
-
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {
         setUpAlbum()
         val m = (1L..3L).map { i -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i, it) } }

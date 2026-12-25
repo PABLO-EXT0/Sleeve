@@ -84,7 +84,7 @@ class Waiting(private val s: Screen, title: String, private val total: Int, priv
     }
 }
 
-/** A line with a switch, for dark sheets. */
+/** A line with a switch, for cream sheets. */
 @SuppressLint("ViewConstructor")
 class Flip(private val s: Screen, label: String, detail: String? = null, on: Boolean, private val flip: (Boolean) -> Unit) : LinearLayout(s) {
     var on = on; private set
@@ -107,7 +107,7 @@ class Flip(private val s: Screen, label: String, detail: String? = null, on: Boo
                 val r = height / 2f
                 p.color = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(s.colors.softInk, 90), s.colors.ink, way)
                 c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, p)
-                p.color = ColorUtils.blendARGB(s.colors.light, s.colors.mark, way)
+                p.color = ColorUtils.blendARGB(s.colors.cream, s.colors.mark, way)
                 c.drawCircle(r + (width - 2 * r) * way, r, r - dp(4), p)
             }
         }, LayoutParams(dp(52), dp(30)).apply { marginStart = dp(16) })

@@ -322,8 +322,8 @@ class MosaicTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_mosaic, "Mosaic") 
 
     private inline fun twice(width: Float, stroke: () -> Unit) {
         line.style = Paint.Style.STROKE
-        line.color = ed.colors.deep; line.strokeWidth = width * 2; stroke()
-        line.color = ed.colors.light; line.strokeWidth = width; stroke()
+        line.color = ed.colors.ink; line.strokeWidth = width * 2; stroke()
+        line.color = ed.colors.cream; line.strokeWidth = width; stroke()
     }
 
     private fun ring(c: Canvas, x: Float, y: Float, size: Float, round: Boolean) {
@@ -339,7 +339,7 @@ class MosaicTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_mosaic, "Mosaic") 
         if (!handles) return
         line.style = Paint.Style.FILL
         for (i in 0..3) {
-            line.color = ed.colors.deep; c.drawCircle(q[i * 2], q[i * 2 + 1], ed.dp(9).toFloat(), line)
+            line.color = ed.colors.ink; c.drawCircle(q[i * 2], q[i * 2 + 1], ed.dp(9).toFloat(), line)
             line.color = ed.colors.mark; c.drawCircle(q[i * 2], q[i * 2 + 1], ed.dp(7).toFloat(), line)
         }
     }

@@ -547,7 +547,7 @@ abstract class Stack(protected val s: Screen) : View(s) {
         val x = if (rtl) 4 * d else width - 4 * d - w
         paint.color = s.colors.ink; paint.alpha = (shown * 110).toInt()
         c.drawRoundRect(x - 1.5f * d, t - 1.5f * d, x + w + 1.5f * d, t + bar + 1.5f * d, w, w, paint)
-        paint.color = if (gripped) s.colors.mark else s.colors.light; paint.alpha = (shown * 255).toInt()
+        paint.color = if (gripped) s.colors.mark else s.colors.cream; paint.alpha = (shown * 255).toInt()
         c.drawRoundRect(x, t, x + w, t + bar, w / 2, w / 2, paint)
         val label = (if (gripped) where() else null) ?: return
         val wide = words.measureText(label) + 32 * d

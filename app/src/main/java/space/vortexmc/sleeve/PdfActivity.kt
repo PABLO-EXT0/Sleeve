@@ -60,9 +60,9 @@ class PdfActivity : Screen() {
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putLongArray("ids", LongArray(pages.size) { pages[it].id }) }
 
     private fun layout() {
-        val back = iconButton(R.drawable.ic_back, "Back", colors.ink) { finish() }.apply { background = ripple(colors.panel, 24) }
+        val back = iconButton(R.drawable.ic_back, "Back", colors.ink) { finish() }.apply { background = ripple(colors.cream, 24) }
         val turn = iconButton(R.drawable.ic_sort, "Turn the order around", colors.ink) { pages.reverse(); grid.adapter!!.notifyDataSetChanged(); grid.scrollToPosition(0) }.apply {
-            background = ripple(colors.panel, 24); visibility = if (pages.size > 1) View.VISIBLE else View.GONE
+            background = ripple(colors.cream, 24); visibility = if (pages.size > 1) View.VISIBLE else View.GONE
         }
         val headline = Headline(this, "Make a PDF").apply { count = pages.size }
         grid = RecyclerView(this).apply {
@@ -90,12 +90,12 @@ class PdfActivity : Screen() {
         }
         val field = row(name, text(".pdf", 16f, colors.softInk).apply { setPadding(dp(4), 0, dp(18), 0) }).apply {
             name.layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
-            background = shape(colors.picked, 20)
+            background = shape(colors.onInk, 20)
         }
         val sizes = Choices(this, Paper.entries.map { it.label }) { paper = Paper.entries[it]; Prefs.paper = paper; redraw() }.apply { chosen = paper.ordinal }
         dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(colors.panel, 30)
+            background = shape(colors.cream, 30)
             setPadding(0, dp(14), 0, dp(14))
             addView(field, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), 0, dp(14), dp(8)) })
             addView(sizes)
