@@ -122,6 +122,7 @@ class LockedActivity : GridScreen() {
     private fun explainKeep() = Sheet(this, "Keep after reinstalling").apply {
         say("Removing Sleeve normally deletes the locked photos. With this on, they stay on the phone in ${LockedPlace.FOLDER}, still encrypted. After installing again, open Locked, tap \"I had a locked album before\" and enter your ${name()}.")
         say("The cost: whoever copies that folder can try ${name()}s on a computer. A 6-digit PIN can be guessed that way in hours or days. A password of a few random words is far safer. A file manager can also delete the folder, and the photos with it.")
+        if (Locked.keys.helped) say("A code from the owner of this app would open a copy of the folder too, on any phone.")
         if (!Locked.allowed()) say("Android will ask you to turn on \"All files access\" for Sleeve.")
         item("Keep them", R.drawable.ic_lock) { keep() }
         if (!Locked.keys.words) item("Choose a password first", R.drawable.ic_edit, "Safer than a PIN") { change() }
@@ -154,7 +155,7 @@ class LockedActivity : GridScreen() {
 
     private fun relocate(keep: Boolean) {
         val need = Locked.place.size(keep)
-        if (keep && Locked.place.free() < need + SPARE) return notice("Not enough free space. This needs ${bytes(need + SPARE)} for a moment.")
+        if (keep && Locked.place.free() < need + SPARE) return run { Locked.unprepare() }.also { notice("Not enough free space. This needs ${bytes(need + SPARE)} for a moment.") }
         work(if (keep) "Keeping your album" else "Moving back into Sleeve", need, { _, tick -> Locked.relocate(keep, tick) }) { (store, moved) ->
             Locked.replace(store)
             if (Locked.open) notice(when {
@@ -304,13 +305,27 @@ class LockedActivity : GridScreen() {
     private fun Sheet.say(t: String) = list.addView(text(t, 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
 
     private fun forgot() {
-        if (!Locked.keys.helped) return Sheet(this).apply { say("Only your ${name()} opens this album. Take your time. Wrong tries never delete anything.") }.show()
+        if (!Locked.keys.helped) return Sheet(this).apply {
+            say("Only your ${name()} opens this album. Take your time. Wrong tries never delete anything.")
+            startOver()
+        }.show()
         Sheet(this, "Forgot your ${name()}?").apply {
             say("The owner of this app can help. Send them a request, and they send you a code that works once, only on this phone. They can't see your photos.")
             item("Send a request", R.drawable.ic_send) { request() }
             item("Ask on GitHub", R.drawable.ic_note, "Copies the request, to paste in an issue for ${Owner.PAGE.substringAfterLast("/")}") { askOnGitHub() }
             item("Enter the code", R.drawable.ic_unlock, "When you have an answer") { redeem() }
+            startOver()
         }.show()
+    }
+
+    /** A kept album comes back with every install, so there has to be a way past it. */
+    private fun Sheet.startOver() {
+        if (Locked.place.at() != LockedPlace.At.AWAY) return
+        item("Start a new album", R.drawable.ic_plus, "The old one stays on the phone, still locked") {
+            ask("Start a new album?", "The old folder is renamed with \"(old)\" at the end. Nothing is deleted, and it stays locked.", "Start") {
+                try { Locked.place.setAside(); introduce() } catch (e: Exception) { Locked.warn("Setting the old album aside failed", e); notice("That didn't work. Nothing was changed.") }
+            }
+        }
     }
 
     /** The request and the code are safe in a public place: the code can only be read by the phone that asked. */

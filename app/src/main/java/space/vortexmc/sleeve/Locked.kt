@@ -151,7 +151,8 @@ object Locked {
 
     private fun enter(r: Root, then: (Answer) -> Unit) {
         val s = LockedStore(dir, r, gallery)
-        val ok = try { s.load(); place.settle(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
+        val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
+        if (ok) try { tidyPlace(r) } catch (e: Exception) { warn("Tidying up failed", e) }
         if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
         val help = ok && try { keys.addHelp(r) } catch (e: Exception) { warn("Adding the owner's help failed", e); false }
         sweep()
@@ -165,6 +166,12 @@ object Locked {
     }
 
     // Keeping it after reinstalling
+
+    /** Clears what a move left behind. An album inside the app never keeps the wrap that works without the phone. */
+    private fun tidyPlace(r: Root) {
+        place.settle()
+        if (!kept && keys.free) keys.tieToPhone(r)
+    }
 
     enum class Keep { READY, WRONG, WAIT, BROKEN, OTHER }
 
@@ -189,16 +196,23 @@ object Locked {
     fun relocate(keep: Boolean, tick: (Int) -> Unit): Pair<LockedStore?, Boolean> {
         val r = root ?: return null to false
         val moved = try {
+            check(keep || keys.boundHere) { "Enter the PIN again first" }
             place.move(keep, tick)
             if (!keep) try { keys.tieToPhone(r) } catch (e: Exception) { warn("Tying to the phone failed", e) }
             true
         } catch (e: Exception) {
             warn("Moving the album failed", e)
-            if (keep && !kept) try { keys.tieToPhone(r) } catch (x: Exception) { warn("Tying to the phone failed", x) }
+            if (keep && !kept) try { place.purge(); keys.tieToPhone(r) } catch (x: Exception) { warn("Cleaning up failed", x) }
             false
         }
         val s = try { LockedStore(dir, r, gallery).apply { load() } } catch (e: Exception) { warn("Reading the album failed", e); null }
         return s to moved
+    }
+
+    /** When keeping doesn't start after all. */
+    fun unprepare() {
+        val r = root ?: return
+        worker.execute { try { if (!kept) keys.tieToPhone(r) } catch (e: Exception) { warn("Tying to the phone failed", e) } }
     }
 
     /** After [relocate], on the main thread. */

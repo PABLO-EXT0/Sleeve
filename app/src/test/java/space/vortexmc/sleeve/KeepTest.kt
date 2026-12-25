@@ -241,7 +241,65 @@ class KeepTest {
         try { LockedKeys(home, other).openWith(late); fail() } catch (e: Exception) { }
     }
 
-    @Test fun onlyAlongEnoughPinShouldBeCopiedOut() {
+    @Test fun nothingStaysInTheFolderAfterAnUnfinishedOrUndoneMove() {
+        val root = album()
+        for (at in listOf(1, 5, 100)) {
+            keys().freeFromPhone(Root(root.clone()), pin())
+            var n = 0
+            try { place().apply { step = { if (++n == at || it == "all copied") throw Killed() } }.move(true) {}; fail() } catch (e: Killed) { }
+            place().settle()
+            assertFalse("at $at", away.exists())
+            verify(root)
+        }
+        // Killed after switching back: the folder's copies go too, so a deleted photo can't return.
+        keep(root)
+        place().settle()
+        try { place().apply { step = { if (it == "switched") throw Killed() } }.move(false) {}; fail() } catch (e: Killed) { }
+        assertTrue(away.exists())
+        place().settle()
+        assertFalse(away.exists())
+        verify(root)
+    }
+
+    @Test fun theFreeWrapStaysUntilThisPhoneCanOpenTheAlbum() {
+        val root = album()
+        keep(root)
+        place().settle()
+        reinstall()
+        val fresh = TestPhone(random(32))
+        assertFalse(keys(fresh).boundHere)
+        try { keys(fresh).tieToPhone(Root(root.clone())); fail() } catch (e: IllegalStateException) { }
+        assertTrue(keys(fresh).free)
+        keys(fresh).open(pin())!!
+        assertTrue(keys(fresh).boundHere)
+    }
+
+    @Test fun aForgottenKeptAlbumCanBeSetAsideWithoutLosingIt() {
+        val root = album()
+        keep(root)
+        place().settle()
+        reinstall()
+        val files = File(away, "items").list()!!.size
+        place().setAside()
+        assertEquals(LockedPlace.At.HOME, place().at())
+        val old = File("${away.path} (old 1)")
+        assertEquals(files, File(old, "items").list()!!.size)
+        assertNotNull(LockedKeys(old, TestPhone()).open(pin()))
+    }
+
+    @Test fun aChangedKeyFileCantHoldThePhoneUp() {
+        val root = album()
+        keys().freeFromPhone(Root(root.clone()), pin())
+        for (name in listOf("keys", "keys.2")) {
+            val f = File(home, name)
+            val json = f.readText().substring(64).replace(Regex("\"rounds\":\\d+"), "\"rounds\":2147483647")
+            f.writeText(java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray()).hex() + json)
+        }
+        // The wrap without the phone still opens it.
+        assertNotNull(keys().open(pin()))
+    }
+
+    @Test fun onlyALongEnoughPinShouldBeCopiedOut() {
         assertFalse(LockedKeys.longEnough(5, false))
         assertTrue(LockedKeys.longEnough(6, false))
         assertFalse(LockedKeys.longEnough(7, true))

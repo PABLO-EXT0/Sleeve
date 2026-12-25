@@ -115,15 +115,18 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys, local: Fil
 
     private fun openHere(all: JSONObject, pin: CharArray): Root? {
         val w = find(all, "pin")!!
-        val key = stretch(pin, w.getString("salt").unhex(), w.getInt("rounds"))
+        val rounds = w.getInt("rounds")
+        // Far more than any phone is given, so a changed file can't keep it busy for hours.
+        if (rounds > 3_000_000) throw IOException("The key file is damaged")
+        val key = stretch(pin, w.getString("salt").unhex(), rounds)
         return try { Root(unbox(key, w.getString("box").unhex(), PIN)) } catch (e: AEADBadTagException) { null } finally { key.fill(0) }
     }
 
     private fun openFree(w: JSONObject, pin: CharArray): Root? {
         val n = w.getInt("n"); val r = w.getInt("r"); val p = w.getInt("p")
         // Anyone who can write the folder could ask for more memory than the phone has.
-        if (n > 1 shl 17 || r > 8 || p > 4) throw IOException("The key file is damaged")
-        val key = slow(pin, w.getString("salt").unhex(), n, r, p)
+        if (n > 1 shl 16 || r > 8 || p > 4) throw IOException("The key file is damaged")
+        val key = try { slow(pin, w.getString("salt").unhex(), n, r, p) } catch (e: OutOfMemoryError) { throw IOException("Not enough memory") }
         return try { Root(unbox(key, w.getString("box").unhex(), FREE)) } catch (e: AEADBadTagException) { null } finally { key.fill(0) }
     }
 
@@ -164,7 +167,7 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys, local: Fil
 
     /** Lets the album be opened without this phone's key. The PIN has to be the right one. */
     fun freeFromPhone(root: Root, pin: CharArray) {
-        var all = read().put("album", albumOf(root)).swap("free", freeWrap(root, pin))
+        var all = read().put("album", albumOf(root)).swap("free", freeWrap(root, pin)).swap("pin", wrap(root, pin))
         help(root, true)?.let { all = all.swap("owner", it) }
         save(all)
         forgetRequest()
@@ -172,6 +175,8 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys, local: Fil
 
     /** Back to opening only on this phone. */
     fun tieToPhone(root: Root) {
+        // Without the free wrap, a wrap for another phone key would leave no way in.
+        check(boundHere) { "Not tied to this phone yet" }
         var all = read().swap("free", null)
         help(root, false)?.let { all = all.swap("owner", it) }
         save(all)
@@ -184,8 +189,14 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys, local: Fil
         val salt = random(16)
         val rounds = measure()
         val key = stretch(pin, salt, rounds)
-        return JSONObject().put("type", "pin").put("salt", salt.hex()).put("rounds", rounds).put("box", root.use { box(key, it, PIN) }.hex()).also { key.fill(0) }
+        return JSONObject().put("type", "pin").put("salt", salt.hex()).put("rounds", rounds).put("phone", thisPhone()).put("box", root.use { box(key, it, PIN) }.hex()).also { key.fill(0) }
     }
+
+    private fun thisPhone() = phone.mix(HERE).hex()
+
+    /** False while the PIN's wrap belongs to the phone key of an earlier install. */
+    val boundHere get() = try { phone.has() && find(read(), "pin")!!.optString("phone") == thisPhone() } catch (e: Exception) { false }
+    val free get() = try { find(read(), "free") != null } catch (e: Exception) { false }
 
     private fun stretch(pin: CharArray, salt: ByteArray, rounds: Int): ByteArray {
         val slow = derive(pin, salt, rounds)
@@ -300,6 +311,7 @@ class LockedKeys(private val dir: File, private val phone: PhoneKeys, local: Fil
         private val OWNER = "Sleeve locked album, owner, 1".toByteArray()
         private val FREE = "Sleeve locked album, pin without the phone, 1".toByteArray()
         private val FREE_OWNER = "Sleeve locked album, owner without the phone, 1".toByteArray()
+        private val HERE = "Sleeve locked album, this phone, 1".toByteArray()
         private val ALBUM = "Sleeve locked album, which one, 1".toByteArray()
         /** scrypt's cost, which needs 1 KB of memory for each. */
         internal var COST = 1 shl 15

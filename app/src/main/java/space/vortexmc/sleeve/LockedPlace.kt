@@ -44,7 +44,31 @@ class LockedPlace(val home: File, val away: File, private val allowed: () -> Boo
         if (at() == At.AWAY) {
             if (!marker.exists()) mark()
             empty(home)
-        } else if (at() == At.HOME) marker.delete()
+        } else if (at() == At.HOME) {
+            marker.delete()
+            if (keys(home)) purge()
+        }
+    }
+
+    /**
+     * Takes away what an unfinished or finished move left in the folder, while the album is inside the app. Only what the app has
+     * itself is deleted, and nothing if the folder's keys are another album's.
+     */
+    fun purge() {
+        if (!allowed() || !away.isDirectory) return
+        if (keys(away) && LockedKeys(away, RealKeys).album.let { it == null || it != LockedKeys(home, RealKeys).album }) return
+        val mine = all(home).mapTo(HashSet()) { it.relativeTo(home).path }
+        // The keys go last.
+        all(away).filter { it.parentFile == away || it.relativeTo(away).path in mine }.sortedBy { it.name.startsWith("keys") }.forEach { it.delete() }
+        for (s in listOf("items", "previews")) File(away, s).run { listFiles()?.filter { it.name.endsWith(".tmp") }?.forEach { it.delete() }; delete() }
+        if (away.list()?.all { it == ".nomedia" || it == "README.txt" } == true) { File(away, ".nomedia").delete(); File(away, "README.txt").delete(); away.delete() }
+    }
+
+    /** For a kept album that can't be opened any more: the folder gets another name, and nothing is deleted. */
+    fun setAside() {
+        val to = generateSequence(1) { it + 1 }.map { File("${away.path} (old $it)") }.first { !it.exists() }
+        away.moveTo(to)
+        marker.delete()
     }
 
     /** True if [away] holds an album that isn't the one called [album]. */
