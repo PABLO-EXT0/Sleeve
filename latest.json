@@ -1,14 +1,14 @@
 {
-  "version": "0.6.0",
-  "versionCode": 6,
-  "notes": "- feat: photos open alone on black, tap for focus, and new video buttons (10s skip, turn, fill)\n- docs: state the release approval rule plainly\n- docs: word the release rule as the approval gate\n- feat: sign releases with the one release key only\n- feat: update Sleeve from its own feed, and a gated release workflow (work in progress)\n- chore: license under GPL-3.0-only\n- Merge pull request #5 from PABLO-EXT0/claude/phase-2-personal\n- Video: surround sound becomes stereo when it is made again, and new sound is always AAC\n- GitHub as the way to reach the owner, and more movement\n- Video: a second way to save HDR on phones that can't do the first",
-  "pub_date": "2026-12-24T19:25:00Z",
+  "version": "0.7.0",
+  "versionCode": 7,
+  "notes": "- fix: clean up unfinished moves, keep a way in after a failed rebind, and bound what the key file asks for\n- feat: the locked album can stay after reinstalling\n- feat: photos open alone on black, tap for focus, and new video buttons (10s skip, turn, fill)\n- docs: state the release approval rule plainly\n- docs: word the release rule as the approval gate\n- feat: sign releases with the one release key only\n- feat: update Sleeve from its own feed, and a gated release workflow (work in progress)\n- chore: license under GPL-3.0-only\n- Merge pull request #6 from PABLO-EXT0/claude/phase-2-locked\n- Video: surround sound becomes stereo when it is made again, and new sound is always AAC",
+  "pub_date": "2026-12-25T09:00:53Z",
   "certSha256": "3edb4ccd3d2350ca4be256a2eb6221225253c7f5696f201489fdf118ed3dfcba",
   "platforms": {
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.6.0/Sleeve-0.6.0-android.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbXR3RmFUdEV3UUtOZUxQYXZYTHdCbWdFRWoyL0k2SEFGV1J4TWk3ekZ6VS92WDdWUG9iVVRISlQvMkNQSkVNMGlUTzEyS1A4dno5bEJpeFJjYUpYSHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQwMzAwCWZpbGU6U2xlZXZlLTAuNi4wLWFuZHJvaWQuYXBrCXZlcnNpb246MC42LjAKWE1ZdGF5UXI2QkpEdmJ3UlZnUDZCbmplWnNVK3h4NmRoTlJrVXA0VlF6ekxSKzhPbjJPMWpDRmFxRUl4MERxdlY4Y2VkT0lJellSRnREanJoS3B2QlE9PQo=",
-      "sha256": "6ef4fac7dc1182c6c900e6c234574c4ce07b93a5a1cd8ada64d0ad05f8d28e0c"
+      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.7.0/Sleeve-0.7.0-android.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbWdFbllORXNvc1VDNnd4dVBHaFFWZUxZRnZHYnIvVlBkRlcwYmpCL1N4U0RiM1N2eEM0cEZFanFrL3FrRkd4TXcrbWI1Y0VHdDRBSVZacVpsbzJhYVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTg5MjUzCWZpbGU6U2xlZXZlLTAuNy4wLWFuZHJvaWQuYXBrCXZlcnNpb246MC43LjAKMFJoZlhtaFNRY2tWZ3FzM1VpZldpdjNKbUdQTXBMa0k4Y1BkcHJMQ2t6T28vdHhzYkhaQThWeERnT1hqbmw3bkJsSkNyK240akoyR2tHL1NOUUUzRHc9PQo=",
+      "sha256": "5081937d96e5771a72b76f6f3bccd41a929c023f3741ff5bea10cfd473f47313"
     }
   }
 }
