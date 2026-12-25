@@ -158,7 +158,35 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
         } catch (x: Exception) { temp.delete(); wipe(e); throw x }
     }
 
-    /** To be called before Android is asked to delete the originals. */
+    /**
+     * Takes these out of the gallery, so the room they take is free again before the next ones are copied. Only for what [add] made.
+     * Returns the ones whose original is still there, which wait for Android to be asked. If the index can't be written, nothing is removed.
+     */
+    fun moveIn(made: List<Entry>): List<Entry> {
+        if (made.isEmpty()) return made
+        try { arrive(made) } catch (x: Exception) { try { destroy(made) } catch (y: Exception) { /* The files are gone, only the index is behind. */ }; throw x }
+        val gone = made.filter { e ->
+            val uri = e.original.toString()
+            try { gallery.remove(uri) } catch (x: Exception) { /* Android wants to ask first. */ }
+            step("removed")
+            try { gallery.stat(uri) == null } catch (x: Exception) { false }
+        }
+        gone.forEach { change(it, it.copy(arriving = false)) }
+        // Written with the next save. Until then a restart finds the originals missing and comes to the same.
+        keepNotes(gone.mapTo(HashSet()) { it.from })
+        return made - gone.toSet()
+    }
+
+    /** The editor's notes hold names, so they move in too. */
+    private fun keepNotes(ids: Set<Long>) {
+        val notes = gallery.recipes(ids)
+        if (notes.isEmpty()) return
+        recipes = (recipes + notes).distinctBy { it.getLong("id") to it.has("note") }
+        save(); step("kept")
+        gallery.dropRecipes(notes)
+    }
+
+    /** To be called before the originals are removed or Android is asked to do it. */
     fun arrive(made: List<Entry>) { entries = entries + made; save(); step("noted") }
 
     /**
@@ -183,11 +211,8 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
             }
             step("settling")
         } catch (x: Stopped) { throw x } catch (x: Exception) { /* The storage it was on is out of reach. Both sides stay as they are until next time. */ }
-        // The editor's notes hold names, so they move in too.
-        val notes = gallery.recipes(kept)
-        recipes = (recipes + notes).distinctBy { it.getLong("id") to it.has("note") }
+        keepNotes(kept)
         save(); step("settled")
-        if (notes.isNotEmpty()) gallery.dropRecipes(notes)
         return stayed
     }
 
@@ -243,7 +268,7 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
         save()
     }
 
-    /** Writes down what [release] changed. */
+    /** Writes down what [moveIn] and [release] changed. */
     fun tidy() = save()
 
     // Looking

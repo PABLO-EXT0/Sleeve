@@ -95,6 +95,7 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - The app list of One-tap send.
 - Fingerprint and face unlock.
 - Keeping the locked album after reinstalling, on a real phone: the "All files access" switch, moving a large album, removing Sleeve and finding the album again, and how long a PIN check takes there.
+- Moving in on a real phone: that Android's one question at the start lets each original be removed (if not, it asks about deleting at the end, as before), and how long large videos take.
 - Sending an unlock request through a real chat app, and pasting the code.
 - Pinching and dragging in a collage.
 - Joining real screenshots from the apps the owner uses, above all chats with a picture behind them.

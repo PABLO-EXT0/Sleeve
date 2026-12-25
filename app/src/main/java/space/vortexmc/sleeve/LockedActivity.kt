@@ -449,7 +449,8 @@ class LockedActivity : GridScreen() {
 
     // Moving in
 
-    private class Made(val entries: List<Entry>, val missed: Int, val note: String?)
+    /** [moved] are gone from the gallery. [waiting] are copied, but Android has to be asked about their originals. */
+    private class Made(val moved: List<Entry>, val waiting: List<Entry>, val note: String?)
 
     private fun bring() {
         val c = coming ?: return
@@ -460,44 +461,80 @@ class LockedActivity : GridScreen() {
             return allow.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
         }
         val list = c.items.distinctBy { it.id }
-        val need = list.sumOf { it.size }
-        work("Moving to Locked", need * 2, { store, tick ->
-            val made = ArrayList<Entry>()
-            var missed = 0
-            if (Locked.free() < need + SPARE) return@work Made(made, 0, "Not enough free space. Moving these needs ${bytes(need + SPARE)} for a moment.")
-            try {
-                for (m in list) try { made += store.add(m, tick) } catch (e: Stopped) { throw e } catch (e: Exception) { Locked.warn("Moving in failed", e); missed++ }
-                if (made.isNotEmpty()) store.arrive(made)
-                Made(made, missed, null)
-            } catch (e: Exception) {
-                // Stopped, or locked in the meantime. The originals haven't been touched.
-                try { store.destroy(made) } catch (e: Exception) { /* Only the index is behind, and that is made up for at the next unlock. */ }
-                Made(emptyList(), 0, STAYED)
-            }
-        }) { made ->
-            when {
-                !Locked.open || coming == null -> {}
-                made.entries.isEmpty() -> leave(made.note ?: "These couldn't be moved. They are still in the gallery.")
-                else -> {
-                    val from = made.entries.mapTo(HashSet()) { it.from }
-                    Library.drop(from)
-                    Locked.asking = true
-                    actions.remove(list.filter { it.id in from }) { Locked.asking = false; finishMoving(made) }
-                }
-            }
+        if (list.isEmpty()) return leave(STAYED)
+        // One at a time only needs room for the file that is being moved.
+        val least = list.minOf { it.size } + SPARE
+        if (Locked.free() < least) return leave("Not enough free space. Moving needs ${bytes(least)} free.")
+        // Asked once, before the work, so each original can go as soon as its copy has been checked.
+        actions.write(list, refused = { if (Locked.open && coming != null) leave(STAYED) }) { allowed ->
+            // If the album locked behind the question, nothing has happened yet.
+            if (Locked.open && coming != null) moveIn(allowed, list.size)
         }
     }
     private var asked = false
 
-    private fun finishMoving(made: Made) {
+    private fun moveIn(list: List<Media>, wanted: Int) {
+        work("Moving to Locked", list.sumOf { it.size } * 2, { store, tick ->
+            val moved = ArrayList<Entry>()
+            val waiting = ArrayList<Entry>()
+            val batch = ArrayList<Entry>()
+            var full = 0L
+            fun flush() {
+                val left = store.moveIn(batch)
+                waiting += left; moved += batch - left.toSet()
+                batch.clear()
+            }
+            try {
+                for (m in list) {
+                    // Removing what is copied already may make the room.
+                    if (Locked.free() < m.size + SPARE) flush()
+                    if (Locked.free() < m.size + SPARE) { full = maxOf(full, m.size + SPARE); continue }
+                    try { batch += store.add(m, tick) } catch (e: Stopped) { throw e } catch (e: Exception) { Locked.warn("Moving in failed", e) }
+                    // Small files go a few at a time, so the index isn't written for every one.
+                    if (batch.sumOf { it.media.size } >= BATCH || batch.size >= 20) flush()
+                }
+                flush()
+            } catch (e: Exception) {
+                // Stopped, or locked in the meantime. Copies that were never noted have their originals, and can go.
+                Locked.warn("Moving in stopped", e)
+                try { store.destroy(batch.filter { b -> store.entries.none { it.file == b.file } }) } catch (x: Exception) { /* Only the index is behind, and that is made up for at the next unlock. */ }
+                // The others are only given up once their original is seen to be there.
+                try { store.settle(false) } catch (x: Exception) { /* Locked. The next unlock does it. */ }
+                waiting.clear()
+            }
+            try { store.tidy() } catch (e: Exception) { /* Worked out at the next unlock. */ }
+            Made(moved, waiting, if (full > 0) "Not enough free space. The biggest one left needs ${bytes(full)} free." else null)
+        }) { made ->
+            Library.drop(made.moved.mapTo(HashSet()) { it.from }); Library.refreshSoon()
+            when {
+                !Locked.open || coming == null -> {}
+                made.waiting.isEmpty() -> finished(made.moved.size, wanted, made.note)
+                else -> {
+                    val from = made.waiting.mapTo(HashSet()) { it.from }
+                    Locked.asking = true
+                    actions.remove(list.filter { it.id in from }) { Locked.asking = false; finishMoving(made, wanted) }
+                }
+            }
+        }
+    }
+
+    private fun finishMoving(made: Made, wanted: Int) {
         // If the album locked behind Android's question, the next unlock finds out what the answer was.
         if (!Locked.open || coming == null) return
-        work("Finishing", 0, { store, _ -> try { store.settle(false) } catch (e: Exception) { Locked.warn("Finishing failed", e); 0 } }) { stayed ->
-            val from = made.entries.mapTo(HashSet()) { it.from }
-            Library.drop(from); Library.refreshSoon()
-            if (stayed < made.entries.size) coming?.done?.invoke()
-            leave(if (stayed == made.entries.size) STAYED else if (stayed + made.missed > 0) "Some were moved to Locked. The others are still in the gallery." else "Moved to Locked")
+        work("Finishing", 0, { store, _ -> try { store.settle(false) } catch (e: Exception) { Locked.warn("Finishing failed", e); made.waiting.size } }) { stayed ->
+            Library.drop(made.waiting.mapTo(HashSet()) { it.from }); Library.refreshSoon()
+            finished(made.moved.size + made.waiting.size - stayed, wanted, made.note)
         }
+    }
+
+    private fun finished(moved: Int, wanted: Int, note: String?) {
+        if (moved > 0) coming?.done?.invoke()
+        leave(when {
+            moved == wanted -> "Moved to Locked"
+            note != null -> note
+            moved > 0 -> "Some were moved to Locked. The others are still in the gallery."
+            else -> STAYED
+        })
     }
 
     /** Back to where the photos came from, with a word on how it went. */
@@ -514,6 +551,8 @@ class LockedActivity : GridScreen() {
             from.startActivity(Intent(from, LockedActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).apply { if (intake) putExtra("intake", true) })
 
         var intake: Intake? = null
+        /** How much is copied before its originals are removed. */
+        private const val BATCH = 200_000_000L
         private const val STAYED = "Nothing was moved. Everything is still in the gallery."
     }
 }
