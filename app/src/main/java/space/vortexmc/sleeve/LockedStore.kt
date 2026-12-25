@@ -6,7 +6,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -19,7 +21,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Thrown by a progress callback when the user, or locking, stops the work. */
 class Stopped : Exception()
@@ -28,10 +33,12 @@ class Stopped : Exception()
  * A photo or video in the locked album. [media] is how it is shown, with a number of its own. [from] is the number it had in the gallery and [volume] the storage it was on.
  * [arriving] means that the original may still be there, and [out] is the copy that is being put back into the gallery.
  */
-data class Entry(val file: String, val media: Media, val from: Long, val volume: String, val sha: String, val arriving: Boolean, val out: String? = null) {
+data class Entry(val file: String, val media: Media, val from: Long, val volume: String, val sha: String, val arriving: Boolean, val out: String? = null, val was: String? = null) {
+    /** A big video that was moved, not copied: [was] is where its file lay, and only its two ends are encrypted. */
+    val cut get() = was != null
     val original: Uri get() = media.copy(id = from, volume = volume).uri
 
-    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).apply {
+    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).apply {
         media.run {
             put("video", video).put("name", name).put("bucketId", bucketId).put("bucket", bucket).put("path", path).put("mime", mime).put("taken", taken).put("modified", modified)
             put("size", size).put("width", width).put("height", height).put("duration", duration).put("favorite", favorite)
@@ -46,8 +53,8 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
         fun of(o: JSONObject): Entry = o.getString("file").let { file ->
             Entry(file, Media(
                 number(file), o.getBoolean("video"), o.getString("name"), o.getLong("bucketId"), o.getString("bucket"), o.getString("path"), Media.LOCKED, o.getString("mime"),
-                o.getLong("taken"), o.getLong("modified"), o.getLong("size"), o.getInt("width"), o.getInt("height"), o.getLong("duration"), o.getBoolean("favorite"),
-            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null)
+                o.getLong("taken"), o.getLong("modified"), o.optLong("whole", o.getLong("size")), o.getInt("width"), o.getInt("height"), o.getLong("duration"), o.getBoolean("favorite"),
+            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null)
         }
     }
 }
@@ -58,6 +65,10 @@ interface Gallery {
     class Stat(val size: Long, val modified: Long, val pending: Boolean)
     class Place(val uri: String, val path: String)
 
+    /** Where the file itself is, if it can be moved directly. */
+    fun file(m: Media): File? = null
+    /** Tells the phone about a file that was put back, and returns its address. */
+    fun found(f: File, m: Media): String? = null
     /** Every byte as it is on the storage, with the location. */
     fun read(uri: String): Source
     /** Null if there is no such file, or only one in the trash. */
@@ -78,7 +89,12 @@ interface Gallery {
  * The files of the locked album. The one rule: a photo is only removed from one side once it is certain that the other side has every byte of it.
  * Whatever was going on when the app was closed is settled by [load] and [settle] at the next unlock.
  */
-class LockedStore(private val dir: File, private val root: Root, private val gallery: Gallery) {
+class LockedStore(
+    private val dir: File, private val root: Root, private val gallery: Gallery,
+    /** Where the middles of big videos lie. The first one is where they belong now. */
+    private val bodies: List<File> = emptyList(),
+    private val big: Long = BIG, private val ends: Long = ENDS,
+) {
     private val items = File(dir, "items")
     private val previews = File(dir, "previews")
     private val index = File(dir, "index")
@@ -93,6 +109,7 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
 
     fun load() {
         items.mkdirs(); previews.mkdirs()
+        gather()
         val best = listOf(index, File("${index.path}.new"), older).mapNotNull(::parse).maxByOrNull { it.getLong("round") }
         val have = items.list()!!.toSet()
         val known = best?.getJSONArray("entries")?.let { a -> List(a.length()) { Entry.of(a.getJSONObject(it)) } } ?: emptyList()
@@ -106,12 +123,27 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
         }
         entries = known.filter { it.file in have } + found
         // It was moved out completely, and only the note about it is missing.
-        known.filter { it.file !in have && it.out != null }.forEach { giveBack(it, it.out!!) }
+        known.filter { it.file !in have && it.out?.startsWith(FILE) == false }.forEach { giveBack(it, it.out!!) }
         if (recipes.isNotEmpty()) gallery.dropRecipes(recipes)
         val now = entries.mapTo(HashSet()) { twin(it.file).hex() }
         previews.list()!!.filter { it.substringBefore('.') !in now }.forEach { File(previews, it).delete() }
         if (entries != known) save()
     }
+
+    /** Keeping the album or taking it back changes where the middles belong. Moving them is instant. */
+    private fun gather() {
+        val home = bodies.firstOrNull() ?: return
+        for (other in bodies.drop(1)) {
+            val there = other.listFiles()?.filter { it.name != NOMEDIA } ?: continue
+            if (there.isNotEmpty() && hidden(home)) there.forEach { it.renameTo(File(home, it.name)) }
+            if (other.list()?.all { it == NOMEDIA } == true) { File(other, NOMEDIA).delete(); other.delete(); other.parentFile?.delete() }
+        }
+    }
+
+    /** A folder that galleries don't look into. */
+    private fun hidden(d: File) = (d.isDirectory || d.mkdirs()) && File(d, NOMEDIA).run { exists() || try { createNewFile() } catch (e: IOException) { false } }
+
+    private fun body(e: Entry) = bodies.map { File(it, e.file) }.firstOrNull { it.exists() }
 
     private fun parse(f: File): JSONObject? = try { JSONObject(String(root.use { unbox(hmac(it, INDEX), f.readBytes(), INDEX) })) } catch (e: Exception) { null }
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -130,7 +162,7 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
     /** Previews have a name of their own, because the name decides the key. */
     private fun twin(file: String) = file.unhex().also { it[0] = (it[0].toInt() xor 1).toByte() }
     private fun small(e: Entry) = File(previews, twin(e.file).hex())
-    private fun wipe(e: Entry) { file(e).delete(); small(e).delete() }
+    private fun wipe(e: Entry) { body(e)?.delete(); file(e).delete(); small(e).delete() }
 
     // Moving in
 
@@ -156,6 +188,57 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
             step("named")
             return e.copy(sha = sha, media = e.media.copy(size = size))
         } catch (x: Exception) { temp.delete(); wipe(e); throw x }
+    }
+
+    /** True if this one is moved, not copied, so it needs no room. */
+    fun instant(m: Media) = m.video && m.size > big && bodies.isNotEmpty() && gallery.file(m) != null
+
+    /**
+     * Moves a big video in without copying it. Its two ends are encrypted and checked first, then the file is moved away, and only
+     * then are its ends blanked. So at every moment either the video is as it was, or what is needed to put it back is safe.
+     * Returns null, with nothing changed, if the phone doesn't let the file be moved.
+     */
+    fun move(m: Media, tick: (Int) -> Unit): Entry? {
+        val source = gallery.file(m) ?: return null
+        val length = source.length()
+        if (length <= big || length <= 2 * ends || !hidden(bodies[0])) return null
+        val id = random(16)
+        var e = Entry.of(id.hex(), m).let { it.copy(was = source.path, media = it.media.copy(size = length)) }
+        val temp = File(items, "${e.file}.tmp")
+        try {
+            val head = e.json().put("head", ends).put("tail", ends).put("whole", length)
+            val sha = Ends(source, ends, ends).use { from -> Sealed.write(temp, id, root, head, from, tick) }.hex()
+            step("sealed")
+            if (Sealed(temp, root).use { it.ends().drain(tick) } != sha) throw IOException("The copy differs")
+            try {
+                gallery.thumb(m)?.let { b -> Sealed.write(small(e), twin(e.file), root, JSONObject(), b.inputStream()) }
+            } catch (x: Exception) { small(e).delete() }
+            temp.moveTo(file(e))
+            step("named")
+            e = e.copy(sha = sha)
+            arrive(listOf(e))
+        } catch (x: Exception) { temp.delete(); try { destroy(listOf(e)) } catch (y: Exception) { /* Only the index is behind. */ }; throw x }
+        val body = File(bodies[0], e.file)
+        if (!source.renameTo(body)) { destroy(listOf(e)); return null }
+        step("moved")
+        blank(body)
+        step("blanked")
+        val there = e.copy(arriving = false)
+        change(e, there)
+        keepNotes(setOf(e.from))
+        save()
+        return there
+    }
+
+    /** Overwrites both ends, so the file in the hidden folder can't simply be played. What was there is in the locked file. */
+    private fun blank(body: File) = RandomAccessFile(body, "rw").use { f ->
+        val zeros = ByteArray(1 shl 16)
+        for (from in listOf(0L, f.length() - ends)) {
+            f.seek(from)
+            var left = ends
+            while (left > 0) { val n = minOf(left, zeros.size.toLong()).toInt(); f.write(zeros, 0, n); left -= n }
+        }
+        f.fd.sync()
     }
 
     /**
@@ -199,10 +282,22 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
         var stayed = 0
         val kept = HashSet<Long>()
         for (e in open) try {
-            if (e.out != null) {
+            if (e.cut && (e.out == null || e.out.startsWith(FILE))) {
+                val body = body(e)
+                if (body != null) {
+                    // It is in the album. Whatever was being done with it, its ends are blanked again.
+                    blank(body)
+                    if (e.arriving) kept += e.from
+                    change(e, e.copy(arriving = false, out = null))
+                } else if (e.out != null) {
+                    val back = File(e.out.removePrefix(FILE))
+                    if (back.length() == e.media.size) finish(e, back)
+                } else if (e.arriving && File(e.was!!).length() == e.media.size) { wipe(e); change(e, null); stayed++ }
+                // Otherwise neither is there. What is left of it is kept.
+            } else if (e.out != null) {
                 val there = gallery.stat(e.out)
                 if (there?.pending == true) gallery.remove(e.out)
-                if (there?.pending == false && same(e, e.out, tick)) { giveBack(e, e.out); wipe(e); change(e, null) } else change(e, e.copy(out = null))
+                if (there?.pending == false && (if (e.cut) there.size == e.media.size else same(e, e.out, tick))) { giveBack(e, e.out); wipe(e); change(e, null) } else change(e, e.copy(out = null))
             } else {
                 val there = gallery.stat(e.original.toString())
                 val quick = !full && there != null && there.size == e.media.size && there.modified == e.media.modified
@@ -222,14 +317,17 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
 
     /** Writes the photo back into the gallery and removes the locked one once the new one has been checked. Returns the folder it went to. */
     fun release(e: Entry, tick: (Int) -> Unit): String {
+        if (e.cut && putBack(e, tick)) return e.media.path
         val place = gallery.create(e)
         try {
             step("created")
             change(e, e.copy(out = place.uri)); save()
             step("announced")
-            if (Sealed(file(e), root).use { gallery.write(place.uri, it.stream(), tick) } != e.sha) throw IOException("The locked file is damaged")
+            val wrote = open(e).use { gallery.write(place.uri, it.stream(), tick) }
+            // For a moved video the stored hash is only about its ends, which are checked while being read.
+            if (!e.cut && wrote != e.sha) throw IOException("The locked file is damaged")
             step("written")
-            if (gallery.read(place.uri).stream.use { it.drain(tick) } != e.sha) throw IOException("The copy differs")
+            if (gallery.read(place.uri).stream.use { it.drain(tick) } != wrote) throw IOException("The copy differs")
             step("compared")
             gallery.publish(place.uri, e)
             if (gallery.stat(place.uri)?.pending != false) throw IOException("The copy isn't there")
@@ -245,6 +343,50 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
         step("wiped")
         change(e, null)
         return place.path
+    }
+
+    /** Instantly, the other way round: the ends are written back into the file, and it is moved to its folder. False if it has to be copied. */
+    private fun putBack(e: Entry, tick: (Int) -> Unit): Boolean {
+        val body = body(e) ?: return false
+        val old = File(e.was!!)
+        val folder = old.parentFile!!
+        if (!folder.isDirectory && !folder.mkdirs()) return false
+        val back = generateSequence(0) { it + 1 }.map { if (it == 0) old else File(folder, "${old.nameWithoutExtension} ($it).${old.extension}") }.first { !it.exists() }
+        change(e, e.copy(out = FILE + back.path)); save()
+        step("announced")
+        try {
+            val whole = body.length()
+            RandomAccessFile(body, "rw").use { f ->
+                Sealed(file(e), root).use { s ->
+                    var written = 0L
+                    s.ends().drain(tick) { b, n ->
+                        val first = minOf(n.toLong(), maxOf(0, ends - written)).toInt()
+                        if (first > 0) { f.seek(written); f.write(b, 0, first) }
+                        if (n > first) { f.seek(whole - ends + written + first - ends); f.write(b, first, n - first) }
+                        written += n
+                    }
+                }
+                f.fd.sync()
+            }
+            step("written")
+            if (Ends(body, ends, ends).use { it.drain(tick) } != e.sha) throw IOException("The copy differs")
+            if (!body.renameTo(back)) { blank(body); change(e, e.copy(out = null)); return false }
+        } catch (x: Exception) {
+            try { blank(body) } catch (y: Exception) { /* Done at the next unlock. */ }
+            change(e, e.copy(out = null))
+            throw x
+        }
+        step("published")
+        finish(e, back)
+        return true
+    }
+
+    private fun finish(e: Entry, back: File) {
+        back.setLastModified(e.media.modified)
+        gallery.found(back, e.media)?.let { giveBack(e, it) }
+        step("noted")
+        wipe(e)
+        change(e, null)
     }
 
     /** The photo has a new number now, which the editor's notes have to follow. They stay here as long as they are about a locked photo. */
@@ -273,10 +415,17 @@ class LockedStore(private val dir: File, private val root: Root, private val gal
 
     // Looking
 
-    fun open(e: Entry) = Sealed(file(e), root)
+    fun open(e: Entry) = Sealed(file(e), root, bodies)
     fun preview(e: Entry): ByteArray? = try { Sealed(small(e), root).use { it.all() } } catch (x: Exception) { null }
 
-    private companion object { val INDEX = "index".toByteArray() }
+    companion object {
+        private val INDEX = "index".toByteArray()
+        private const val FILE = "file:"
+        private const val NOMEDIA = ".nomedia"
+        /** Videos over [BIG] are moved, with [ENDS] encrypted at each end. That covers what a player needs to make sense of a video. */
+        const val BIG = 128_000_000L
+        const val ENDS = 16_000_000L
+    }
 }
 
 class PhoneGallery(private val c: Context) : Gallery {
@@ -294,6 +443,21 @@ class PhoneGallery(private val c: Context) : Gallery {
         r.query(Uri.parse(uri), arrayOf(MediaColumns.SIZE, MediaColumns.DATE_MODIFIED, MediaColumns.IS_PENDING, MediaColumns.IS_TRASHED), null, null, null)?.use { q ->
             if (q.moveToFirst() && q.getInt(3) == 0) Gallery.Stat(q.getLong(0), q.getLong(1) * 1000, q.getInt(2) == 1) else null
         }
+
+    override fun file(m: Media): File? = try {
+        if (!Environment.isExternalStorageManager()) null else r.query(m.uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0)?.let(::File)?.takeIf { it.canWrite() } else null }
+    } catch (e: Exception) { null }
+
+    override fun found(f: File, m: Media): String? {
+        val done = CountDownLatch(1)
+        var uri: Uri? = null
+        MediaScannerConnection.scanFile(c, arrayOf(f.path), arrayOf(m.mime)) { _, u -> uri = u; done.countDown() }
+        done.await(10, TimeUnit.SECONDS)
+        val id = ContentUris.parseId(uri ?: return null)
+        val back = m.copy(id = id, volume = MediaStore.VOLUME_EXTERNAL_PRIMARY).uri
+        if (m.favorite) try { r.update(back, ContentValues().apply { put(MediaColumns.IS_FAVORITE, 1) }, null, null) } catch (e: Exception) { Log.i("Sleeve", "Couldn't keep the heart") }
+        return back.toString()
+    }
 
     override fun thumb(m: Media): ByteArray {
         val b = r.loadThumbnail(m.uri, Size(1024, 1024), null)
@@ -331,4 +495,23 @@ class PhoneGallery(private val c: Context) : Gallery {
         Edits.about(ids) + Notes.about(ids).map { it.put("note", true).put("from", it.getLong("id")) }
     override fun dropRecipes(some: List<JSONObject>) = some.partition { it.has("note") }.let { (notes, recipes) -> Notes.drop(notes); Edits.drop(recipes) }
     override fun giveRecipes(some: List<JSONObject>) = some.partition { it.has("note") }.let { (notes, recipes) -> Notes.give(notes); Edits.give(recipes) }
+}
+
+/** The first [head] and the last [tail] bytes of a file, one after the other. */
+private class Ends(file: File, private val head: Long, tail: Long) : InputStream() {
+    private val f = RandomAccessFile(file, "r")
+    private val skip = f.length() - head - tail
+    private val length = head + tail
+    private var at = 0L
+    override fun read(): Int { val one = ByteArray(1); return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF }
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (at >= length) return -1
+        f.seek(if (at < head) at else at + skip)
+        val n = f.read(b, off, minOf(len.toLong(), (if (at < head) head else length) - at).toInt())
+        if (n < 0) throw IOException("Cut short")
+        at += n
+        return n
+    }
+    override fun close() = f.close()
 }

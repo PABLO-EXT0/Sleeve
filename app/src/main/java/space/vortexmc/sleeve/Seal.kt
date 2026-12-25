@@ -64,13 +64,23 @@ class Root(private val raw: ByteArray) {
  * One encrypted file: a start of [FRONT] readable bytes, a header, then the content in chunks that can be read in any order.
  * Every chunk is tied to this file, to its place and to whether it is the last one, so changing, swapping or cutting anything is noticed.
  */
-class Sealed(file: File, root: Root) : Closeable {
+class Sealed(file: File, root: Root, private val bodies: List<File> = emptyList()) : Closeable {
     private val f = RandomAccessFile(file, "r")
     private val key: SecretKey
     private val front = ByteArray(FRONT)
     private val base: Long
     val head: JSONObject
     val size: Long
+    /**
+     * A big video moved in instantly has only its first [first] and last [final] bytes in here. The middle stays as it was, in the
+     * moved file in one of the [bodies]. Both are 0 for everything else.
+     */
+    private val first: Long
+    private val final: Long
+    /** How much is in this file. [size] is what the whole content is. */
+    private val here: Long
+    private var body: RandomAccessFile? = null
+    private val name = file.name.substringBefore('.')
     private val last: Long
     private val cipher = gcm()
     private val sealed = ByteArray(CHUNK + TAG)
@@ -94,8 +104,11 @@ class Sealed(file: File, root: Root) : Closeable {
             base = FRONT + slot.toLong()
             val body = f.length() - base
             last = (body - 1) / (CHUNK + TAG)
-            size = body - (last + 1) * TAG
-            if (size != head.getLong("size")) throw IOException("Cut short")
+            here = body - (last + 1) * TAG
+            if (here != head.getLong("size")) throw IOException("Cut short")
+            first = head.optLong("head")
+            final = head.optLong("tail")
+            size = if (first == 0L) here else head.getLong("whole")
         } catch (e: Throwable) { f.close(); throw e }
     }
 
@@ -104,6 +117,15 @@ class Sealed(file: File, root: Root) : Closeable {
         if (at < 0) throw IOException("Before the start")
         if (length == 0) return 0
         if (at >= size) return -1
+        if (first == 0L) return inside(at, to, offset, length)
+        if (at < first) return inside(at, to, offset, minOf(length.toLong(), first - at).toInt())
+        if (at >= size - final) return inside(first + at - (size - final), to, offset, length)
+        val f = body ?: RandomAccessFile(bodies.map { File(it, name) }.firstOrNull { it.length() == size } ?: throw IOException("The video's file is missing"), "r").also { body = it }
+        f.seek(at)
+        return f.read(to, offset, minOf(length.toLong(), size - final - at).toInt())
+    }
+
+    private fun inside(at: Long, to: ByteArray, offset: Int, length: Int): Int {
         load(at / CHUNK)
         val from = (at % CHUNK).toInt()
         val n = minOf(length, held - from)
@@ -114,7 +136,7 @@ class Sealed(file: File, root: Root) : Closeable {
     private fun load(i: Long) {
         if (i == have) return
         have = -1
-        val n = if (i == last) (size - last * CHUNK).toInt() else CHUNK
+        val n = if (i == last) (here - last * CHUNK).toInt() else CHUNK
         f.seek(base + i * (CHUNK + TAG))
         f.readFully(sealed, 0, n + TAG)
         cipher.ready(Cipher.DECRYPT_MODE, key, nonce(0, i), about(front, i, i == last)).doFinal(sealed, 0, n + TAG, plain, 0)
@@ -128,6 +150,15 @@ class Sealed(file: File, root: Root) : Closeable {
         override fun skip(n: Long) = n.coerceIn(0, size - at).also { at += it }
         override fun available() = (size - at).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         override fun close() = this@Sealed.close()
+    }
+
+    /** Only what is in this file, to check it or to put it back. */
+    fun ends() = object : InputStream() {
+        private var at = 0L
+        override fun read(): Int { val one = ByteArray(1); return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = synchronized(this@Sealed) {
+            if (len == 0) 0 else if (at >= here) -1 else inside(at, b, off, len).also { at += it }
+        }
     }
 
     fun all(): ByteArray {
@@ -144,7 +175,7 @@ class Sealed(file: File, root: Root) : Closeable {
         override fun close() = this@Sealed.close()
     }
 
-    @Synchronized override fun close() { f.close(); plain.fill(0); have = -1 }
+    @Synchronized override fun close() { f.close(); body?.close(); body = null; plain.fill(0); have = -1 }
 
     companion object {
         const val CHUNK = 1 shl 16

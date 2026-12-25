@@ -45,6 +45,11 @@ class TestGallery : Gallery {
     val notes = ArrayList<JSONObject>()
     private var next = 1000L
     var full = false
+    /** Videos that lie as real files, for moving them. */
+    val files = HashMap<String, File>()
+    val back = ArrayList<File>()
+    override fun file(m: Media) = files[m.uri.toString()]?.takeIf { it.exists() }
+    override fun found(f: File, m: Media): String { back += f; return m.copy(id = next++, volume = "external_primary").uri.toString() }
     /** Android hasn't allowed removing these yet. */
     var guarded = false
     var picture: ByteArray? = ByteArray(5000) { it.toByte() }
@@ -241,6 +246,91 @@ class LockedTest {
         assertEquals(0, s.settle(true, asking = true)); assertEquals(1, s.entries.size)
         gallery.items.clear()
         store().run { settle(true); assertFalse(entries.single().arriving); assertEquals(1000, content(this, entries[0]).size) }
+    }
+
+    // Moving big videos
+
+    private val camera get() = File(folder.root, "DCIM/Camera").apply { mkdirs() }
+    private val own get() = File(folder.root, "media/locked")
+    private val beside get() = File(folder.root, "kept/bodies")
+    private fun videos(vararg bodies: File = arrayOf(own, beside)) = LockedStore(dir, root, gallery, bodies.toList(), big = 200_000, ends = 70_000).apply { load() }
+    private fun video(id: Long, bytes: ByteArray, name: String = "VID_$id.mp4"): Pair<Media, File> {
+        val f = File(camera, name).apply { writeBytes(bytes) }
+        // The bytes in the gallery are never read for a moved video.
+        val m = gallery.put(id, ByteArray(0), name, true).copy(size = bytes.size.toLong())
+        gallery.files[m.uri.toString()] = f
+        return m to f
+    }
+
+    @Test fun aBigVideoIsMovedNotCopiedAndComesBackUnchanged() {
+        val a = data(500_000)
+        val (m, f) = video(1, a)
+        val s = videos()
+        assertTrue(s.instant(m))
+        val e = s.move(m) {}!!
+        assertFalse(f.exists())
+        val body = File(own, e.file)
+        assertEquals(a.size.toLong(), body.length()); assertTrue(File(own, ".nomedia").exists())
+        val left = body.readBytes()
+        assertTrue(left.copyOf(70_000).all { it == 0.toByte() } && left.copyOfRange(430_000, 500_000).all { it == 0.toByte() })
+        // Only the ends take room inside the album.
+        assertTrue(File(dir, "items/${e.file}").length() < 150_000)
+        val again = videos()
+        assertArrayEquals(a, content(again, again.entries.single()))
+        again.open(again.entries[0]).use { o ->
+            for (at in listOf(0L, 69_990L, 250_000L, 429_990L, 499_990L)) {
+                val got = ByteArray(10); var n = 0
+                while (n < 10) n += o.read(at + n, got, n, 10 - n)
+                assertArrayEquals("at $at", a.copyOfRange(at.toInt(), at.toInt() + 10), got)
+            }
+        }
+        again.release(again.entries[0]) {}; again.tidy()
+        assertArrayEquals(a, f.readBytes()); assertFalse(body.exists())
+        assertEquals(listOf(f), gallery.back); assertEquals(0, File(dir, "items").list()!!.size)
+    }
+
+    @Test fun smallVideosAndPhotosAreStillEncryptedWhole() {
+        val (small, _) = video(1, data(100_000))
+        assertFalse(videos().instant(small)); assertNull(videos().move(small) {})
+        assertFalse(videos().instant(gallery.put(2, data(300_000))))
+    }
+
+    @Test fun aMovedVideoFollowsTheAlbumWhenItIsKept() {
+        val a = data(300_000)
+        val (m, _) = video(1, a)
+        val e = videos().move(m) {}!!
+        val kept = videos(beside, own)
+        assertTrue(File(beside, e.file).exists()); assertFalse(own.exists())
+        assertArrayEquals(a, content(kept, kept.entries.single()))
+        videos(own, beside)
+        assertTrue(File(own, e.file).exists()); assertFalse(beside.exists())
+    }
+
+    @Test fun aMovedVideoIsNeverLostWhereverItIsKilled() {
+        val a = data(400_000)
+        fun check(what: String, f: File) {
+            val s = videos().apply { settle(true) }
+            if (s.entries.isEmpty()) {
+                assertArrayEquals(what, a, (gallery.back.lastOrNull() ?: f).readBytes())
+                assertEquals(what, 1, camera.list()!!.size)
+            } else {
+                assertArrayEquals(what, a, try { content(s, s.entries.single()) } catch (e: Exception) { throw AssertionError("$what: ${s.entries} camera=${camera.list()!!.toList()} back=${gallery.back}", e) })
+                assertEquals(what, 0, camera.list()!!.size)
+                assertFalse(what, s.entries[0].arriving || s.entries[0].out != null)
+                assertEquals(what, 0, File(own, s.entries[0].file).readBytes()[0].toInt())
+            }
+        }
+        for (out in listOf(false, true)) for (at in 0..20) {
+            dir.deleteRecursively(); own.deleteRecursively(); camera.deleteRecursively(); gallery.back.clear(); gallery.items.clear()
+            val (m, f) = video(1, a)
+            if (out) videos().move(m) {}
+            val s = videos()
+            var n = 0
+            s.step = { if (n++ == at) throw Killed() }
+            val cut = try { if (out) s.release(s.entries[0]) {} else s.move(m) {}; false } catch (e: Killed) { true }
+            check("${if (out) "out" else "in"}, step $at", f)
+            if (!cut) { assertTrue(at > 3); break }
+        }
     }
 
     @Test fun originalsGoAsSoonAsTheirCopiesAreNoted() {

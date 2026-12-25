@@ -261,6 +261,17 @@ class LockedScreenTest {
         assertEquals(1, told); assertNotNull(File(app.filesDir, "locked/items").list()!!.single())
     }
 
+    @Test fun asksForAllFilesAccessBeforeLockingABigVideo() {
+        setUpAlbum(); a.finish(); calm(); c.close()
+        val m = gallery.put(1, ByteArray(10), "VID_1.mp4", true).copy(size = 500_000_000)
+        val from = Robolectric.buildActivity(EditorActivity::class.java, Intent().putExtra("id", 1L)).also { open += it }.setup().get()
+        from.lock(listOf(m)) {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val v = ShadowDialog.getLatestDialog().window!!.decorView
+        Shots.save(Shots.of(v, 1080, 1100), "locked-instant")
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {
         setUpAlbum()
         val m = (1L..3L).map { i -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i, it) } }
