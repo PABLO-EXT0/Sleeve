@@ -463,7 +463,7 @@ class LockedActivity : GridScreen() {
         val list = c.items.distinctBy { it.id }
         if (list.isEmpty()) return leave(STAYED)
         // One at a time only needs room for the file that is being moved.
-        val least = list.minOf { it.size } + SPARE
+        val least = list.minOf { room(it) } + SPARE
         if (Locked.free() < least) return leave("Not enough free space. Moving needs ${bytes(least)} free.")
         // Asked once, before the work, so each original can go as soon as its copy has been checked.
         actions.write(list, refused = { if (Locked.open && coming != null) leave(STAYED) }) { allowed ->
@@ -472,9 +472,10 @@ class LockedActivity : GridScreen() {
         }
     }
     private var asked = false
+    private fun room(m: Media) = if (Locked.store?.instant(m) == true) 0 else m.size
 
     private fun moveIn(list: List<Media>, wanted: Int) {
-        work("Moving to Locked", list.sumOf { it.size } * 2, passes = 2, task = { store, tick ->
+        work("Moving to Locked", list.sumOf { if (Locked.store?.instant(it) == true) 2 * LockedStore.ENDS else it.size } * 2, passes = 2, task = { store, tick ->
             val moved = ArrayList<Entry>()
             val waiting = ArrayList<Entry>()
             val batch = ArrayList<Entry>()
@@ -486,6 +487,10 @@ class LockedActivity : GridScreen() {
             }
             try {
                 for (m in list) {
+                    if (store.instant(m)) {
+                        try { val e = store.move(m, tick); if (e != null) { moved += e; continue } }
+                        catch (e: Stopped) { throw e } catch (e: Exception) { Locked.warn("Moving a video failed", e); continue }
+                    }
                     // Removing what is copied already may make the room.
                     if (Locked.free() < m.size + SPARE) flush()
                     if (Locked.free() < m.size + SPARE) { full = maxOf(full, m.size + SPARE); continue }

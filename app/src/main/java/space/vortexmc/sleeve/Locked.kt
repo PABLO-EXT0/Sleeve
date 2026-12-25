@@ -49,6 +49,14 @@ object Locked {
     internal var allowed: () -> Boolean = { try { Environment.isExternalStorageManager() } catch (e: Exception) { false } }
     lateinit var place: LockedPlace; private set
     private val dir get() = place.dir
+    /** Where the middles of big videos lie: in a folder Android deletes with the app, or beside a kept album. Only with "All files access". */
+    private fun bodies(): List<File> {
+        @Suppress("DEPRECATION")
+        val own = app.externalMediaDirs.firstOrNull()?.let { File(it, "locked") }
+        val beside = File(place.away, "bodies")
+        return if (kept) listOf(beside) + listOfNotNull(own) else if (own == null) emptyList() else listOf(own, beside)
+    }
+    private fun newStore(r: Root) = LockedStore(dir, r, gallery, bodies())
     /** Copies made for sharing, readable by the app they were given to. */
     private val leaving get() = File(app.cacheDir, "leaving")
     internal var phone: PhoneKeys = RealKeys
@@ -150,7 +158,7 @@ object Locked {
     }
 
     private fun enter(r: Root, then: (Answer) -> Unit) {
-        val s = LockedStore(dir, r, gallery)
+        val s = newStore(r)
         val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
         if (ok) try { tidyPlace(r) } catch (e: Exception) { warn("Tidying up failed", e) }
         if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
@@ -205,7 +213,7 @@ object Locked {
             if (keep && !kept) try { place.purge(); keys.tieToPhone(r) } catch (x: Exception) { warn("Cleaning up failed", x) }
             false
         }
-        val s = try { LockedStore(dir, r, gallery).apply { load() } } catch (e: Exception) { warn("Reading the album failed", e); null }
+        val s = try { newStore(r).apply { load() } } catch (e: Exception) { warn("Reading the album failed", e); null }
         return s to moved
     }
 
@@ -296,7 +304,7 @@ object Locked {
         val f = File(leaving, "${random(8).hex()}/${File(e.media.name).name}")
         f.parentFile!!.mkdirs()
         try {
-            if (f.outputStream().use { o -> store!!.open(e).use { s -> s.stream().drain(tick) { b, n -> o.write(b, 0, n) } } } != e.sha) throw IOException("The locked file is damaged")
+            if (f.outputStream().use { o -> store!!.open(e).use { s -> s.stream().drain(tick) { b, n -> o.write(b, 0, n) } } } != e.sha && !e.cut) throw IOException("The locked file is damaged")
         } catch (x: Exception) { f.parentFile!!.deleteRecursively(); throw x }
         main.postDelayed({ worker.execute(::sweep) }, HOUR + 60_000)
         val placed = Prefs.hidePlace && !try { RandomAccessFile(f, "rw").use { Place.wipe(it.channel) } } catch (x: Exception) { false }

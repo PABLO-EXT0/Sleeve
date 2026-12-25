@@ -1,20 +1,49 @@
 package space.vortexmc.sleeve
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 
 // What can be done with locked photos, from the album and from the viewer.
 
 /** Asks for the PIN, or sets the album up first, and then moves these in. */
 fun Screen.lock(items: List<Media>, done: () -> Unit) {
-    LockedActivity.intake = LockedActivity.Intake(this, items, done)
-    LockedActivity.open(this, true)
+    fun go() {
+        LockedActivity.intake = LockedActivity.Intake(this, items, done)
+        LockedActivity.open(this, true)
+    }
+    // Big videos can be moved instead of copied, which Android only lets an app do with "All files access".
+    // It is asked here, because leaving for Android's settings would lock the album.
+    if (Locked.allowed() || items.none { it.video && it.size > LockedStore.BIG }) return go()
+    Sheet(this, "Lock videos instantly?").apply {
+        list.addView(text("With \"All files access\", a big video is moved instead of copied: it takes seconds and no extra space. Only its start and end are encrypted, so someone who copies the file off this phone could repair and watch most of it.", 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
+        item("Turn it on", R.drawable.ic_lock) {
+            afterSettings { if (Locked.allowed()) go() }
+            val to = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+            try { startActivity(to) } catch (e: Exception) { notice("Open Android's settings, find \"All files access\" and turn it on for Sleeve") }
+        }
+        item("Encrypt all of it", R.drawable.ic_hide, "Slower, and needs as much free space as the biggest video") { go() }
+    }.show()
 }
+
+/** Runs [then] once, when this screen is back in front after having left it. */
+private fun Screen.afterSettings(then: () -> Unit) = lifecycle.addObserver(object : LifecycleEventObserver {
+    private var left = false
+    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+        if (event == Lifecycle.Event.ON_PAUSE) left = true
+        if (event == Lifecycle.Event.ON_RESUME && left) { lifecycle.removeObserver(this); then() }
+    }
+})
 
 private val main = Handler(Looper.getMainLooper())
 
@@ -66,7 +95,7 @@ fun Screen.release(items: List<Media>, done: () -> Unit = {}) {
         val out = Out()
         try {
             for (e in list) try {
-                if (Locked.free() < e.media.size + SPARE) { out.full = true; continue }
+                if (!e.cut && Locked.free() < e.media.size + SPARE) { out.full = true; continue }
                 val path = store.release(e, tick)
                 out.ok++
                 if (path != e.media.path) out.places += path
