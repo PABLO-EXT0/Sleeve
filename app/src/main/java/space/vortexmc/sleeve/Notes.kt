@@ -75,6 +75,9 @@ object Notes {
         }
     }
 
+    /** Waits until everything written so far is in the file. */
+    internal fun flush() { worker.submit {}.get() }
+
     private fun of(m: Media): Note? = book.by.let { if (it.size() == 0) null else it[m.id]?.takeIf { n -> n.fits(m) } }
     fun has(m: Media) = of(m) != null
     fun text(m: Media): String? = of(m)?.text

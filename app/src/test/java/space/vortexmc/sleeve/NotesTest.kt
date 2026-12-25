@@ -28,10 +28,11 @@ class NotesTest {
     private fun media(id: Long, name: String = "IMG_$id.jpg", size: Long = 1000 + id, path: String = "DCIM/Camera/", volume: String = "external_primary") =
         Media(id, false, name, path.hashCode().toLong(), path.trimEnd('/').substringAfterLast('/'), path, volume, "image/jpeg", 1_700_000_000_000, 0, size, 100, 100, 0, false)
 
-    @Before fun clean() { file.delete(); Notes.init(app) }
+    // A write left over from the test before must not land after the file is deleted.
+    @Before fun clean() { Notes.flush(); file.delete(); Notes.init(app) }
 
     /** As if the app had been closed and opened. */
-    private fun again() { Shots.settle(2); Notes.init(app) }
+    private fun again() { Notes.flush(); Notes.init(app) }
 
     @Test fun notesAreStillThereNextTime() {
         val m = media(1)
