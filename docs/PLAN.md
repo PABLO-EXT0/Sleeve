@@ -62,7 +62,7 @@ The cards slide into place when a tab or album opens, buttons spring under the f
    - **Music** from the user's own files, with volume, a start point, and mute for the original sound.
    - **Text** over the video, with a place and a time.
    - **Save a frame** as a photo.
-   - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button opens the video in the owner's VidSize app, or https://vortexmc.space/vidsize/ if it isn't installed. VidSize doesn't accept a video from another app yet, so Sleeve opens it and says which video to choose. Once VidSize takes `ACTION_SEND` with a video, Sleeve hands it over by itself.
+   - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button, and "Shrink in VidSize" in the More sheet for one or several videos, send them to the owner's VidSize app (`ACTION_SEND`), which saves new files and leaves the originals. Locked videos are never sent. If VidSize isn't installed, Sleeve says so and offers https://vortexmc.space/vidsize/.
 
 ## Updates
 

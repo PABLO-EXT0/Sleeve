@@ -1,8 +1,11 @@
 package space.vortexmc.sleeve
 
+import android.app.AlertDialog
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ProviderInfo
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -27,6 +30,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowMediaExtractor
 import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import org.robolectric.shadows.util.DataSource
@@ -225,6 +229,26 @@ class VideoTest {
     @Test fun vidSizeOrItsPage() {
         val m = video(); start(m)
         Shots.tap(a, "Compress"); Shots.tap(a, "Compress more in VidSize")
+        // Not installed: said in plain words, and nothing opens until asked.
+        assertNull(shadowOf(a).nextStartedActivity)
+        val asked = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals("Get VidSize", asked.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        asked.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Shots.settle(2)
         shadowOf(a).nextStartedActivity.let { assertEquals(VidSize.PAGE, it.dataString); assertEquals(Intent.ACTION_VIEW, it.action) }
+    }
+
+    @Test fun severalVideosGoToVidSizeAndLockedOnesStay() {
+        val m = video(); start(m)
+        shadowOf(a.packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_SEND_MULTIPLE).setPackage(VidSize.APP).setType("video/*"),
+            ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = VidSize.APP; name = "${VidSize.APP}.MainActivity" } },
+        )
+        val hidden = m.copy(id = 99, volume = Media.LOCKED)
+        assertFalse(Acts["vidsize"]!!.on(listOf(m, hidden)))
+        VidSize.open(a, listOf(m, m.copy(id = 9), hidden))
+        val sent = shadowOf(a).nextStartedActivity
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, sent.action); assertEquals(VidSize.APP, sent.`package`)
+        assertEquals(listOf(m.uri, m.copy(id = 9).uri), sent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        assertTrue(sent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
 }
