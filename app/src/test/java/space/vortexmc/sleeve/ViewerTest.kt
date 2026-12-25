@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,6 +157,32 @@ class ViewerTest {
         shot("video-fill-on")
         drag(100f, 300f, 300f, 300f)
         assertEquals("A photo gives the rotation back", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, a.requestedOrientation)
+    }
+
+    private val player get() = Playback::class.java.getDeclaredField("player").apply { isAccessible = true }.get(a.playback) as androidx.media3.exoplayer.ExoPlayer?
+
+    /** Swiped to, a video isn't started, and skipping or dragging the bar used to fall back to 0. */
+    @Test fun aVideoSwipedToCanBeSkippedAndDragged() {
+        open(photos(video = 3), 2)
+        drag(300f, 400f, 100f, 400f)
+        assertEquals(3, a.pager.currentItem); assertNull(player)
+        button("Ahead 10 seconds").performClick()
+        assertEquals(10_000L, player!!.currentPosition); assertTrue(player!!.playWhenReady)
+
+        // And landed on by scrubbing the strip of small pictures.
+        drag(100f, 400f, 300f, 400f); drag(100f, 400f, 300f, 400f)
+        assertEquals(1, a.pager.currentItem)
+        val strip = Shots.find(a.window.decorView) { it is Strip }!!
+        val y = (strip.top + strip.height / 2) / d
+        drag(300f, y, 208f, y, false); pass(500); touch(MotionEvent.ACTION_MOVE, 208f, y); touch(MotionEvent.ACTION_UP, 208f, y); pass(1000)
+        assertEquals(3, a.pager.currentItem); assertNull(player)
+        val bar = Shots.find(a.window.decorView) { it.contentDescription == "Position in the video" }!!
+        fun finger(action: Int, x: Float) = MotionEvent.obtain(0, 0, action, x, bar.height / 2f, 0).let { bar.dispatchTouchEvent(it); it.recycle() }
+        finger(MotionEvent.ACTION_DOWN, bar.width / 2f); finger(MotionEvent.ACTION_MOVE, bar.width * 0.75f)
+        val at = player!!.currentPosition
+        assertTrue("$at of 83000", at in 50_000L..75_000L); assertFalse("Waits for the finger", player!!.playWhenReady)
+        finger(MotionEvent.ACTION_UP, bar.width * 0.75f)
+        assertTrue(player!!.playWhenReady)
     }
 
     @Test fun turnsWithThePhone() {

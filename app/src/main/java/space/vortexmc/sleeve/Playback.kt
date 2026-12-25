@@ -66,8 +66,12 @@ class Playback(private val v: ViewerActivity) {
         contentDescription = "Position in the video"
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             private var wasPlaying = false
-            override fun onProgressChanged(b: SeekBar, x: Int, user: Boolean) { if (user) player?.let { it.seekTo(it.duration.coerceAtLeast(0) * x / 1000); clockText() } }
-            override fun onStartTrackingTouch(b: SeekBar) { player?.let { wasPlaying = it.isPlaying; it.pause(); it.setSeekParameters(SeekParameters.CLOSEST_SYNC) } }
+            override fun onProgressChanged(b: SeekBar, x: Int, user: Boolean) { if (user) loaded()?.let { jump(it, length(it) * x / 1000) } }
+            override fun onStartTrackingTouch(b: SeekBar) {
+                val fresh = !holds()
+                // A video that hasn't started yet starts from where the finger lets go.
+                loaded()?.let { wasPlaying = fresh || it.isPlaying; it.pause(); it.setSeekParameters(SeekParameters.CLOSEST_SYNC) }
+            }
             override fun onStopTrackingTouch(b: SeekBar) { player?.let { it.setSeekParameters(SeekParameters.EXACT); if (wasPlaying) it.play() } }
         })
     }
@@ -103,8 +107,25 @@ class Playback(private val v: ViewerActivity) {
     /** Ten seconds on or back. A video that hasn't started yet starts from there. */
     private fun skip(ahead: Boolean) {
         val p = v.page() ?: return
-        if (player == null || page !== p) play(p)
-        player?.let { if (ahead) it.seekForward() else it.seekBack() }
+        if (!holds()) play(p)
+        player?.let { jump(it, it.currentPosition + if (ahead) STEP else -STEP) }
+    }
+
+    /** True if the player has the video in front. It has none after a swipe, until that video is started. */
+    private fun holds() = player != null && page === v.page()
+
+    /** The player with the video in front, which is loaded and left paused if it wasn't started yet. */
+    private fun loaded(): ExoPlayer? {
+        if (!holds()) v.page()?.let { play(it, start = false) }
+        return player
+    }
+
+    /** The library knows how long a video is before the player has read it. */
+    private fun length(x: ExoPlayer) = x.duration.takeIf { it > 0 } ?: v.now()?.duration ?: 0
+
+    private fun jump(x: ExoPlayer, to: Long) {
+        val end = length(x)
+        x.seekTo(if (end > 0) to.coerceIn(0, end) else to.coerceAtLeast(0))
         clockText()
     }
 
@@ -131,11 +152,11 @@ class Playback(private val v: ViewerActivity) {
         else { if (x.playbackState == Player.STATE_ENDED) x.seekTo(0); x.play() }
     }
 
-    fun play(p: Page) {
+    fun play(p: Page, start: Boolean = true) {
         val m = p.media ?: return
         stop()
         page = p
-        player = ExoPlayer.Builder(v).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
+        player = ExoPlayer.Builder(v).setSeekBackIncrementMs(STEP).setSeekForwardIncrementMs(STEP)
             .apply { if (m.locked) setMediaSourceFactory(DefaultMediaSourceFactory { LockedSource() }) }.build().apply {
             setHandleAudioBecomingNoisy(true)
             setVideoTextureView(p.surface())
@@ -151,7 +172,7 @@ class Playback(private val v: ViewerActivity) {
                 override fun onPlayerError(e: PlaybackException) { v.notice("This phone can't play this video"); stop() }
             })
             setMediaItem(MediaItem.fromUri(v.uri(m)))
-            prepare(); play()
+            prepare(); playWhenReady = start
         }
         bar.post(ticker)
     }
@@ -204,5 +225,8 @@ class Playback(private val v: ViewerActivity) {
         page?.showPlay(!on)
     }
 
-    private companion object { val STEPS = listOf(1f, 1.5f, 2f, 0.5f) }
+    private companion object {
+        val STEPS = listOf(1f, 1.5f, 2f, 0.5f)
+        const val STEP = 10_000L
+    }
 }
