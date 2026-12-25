@@ -136,6 +136,33 @@ abstract class GridScreen : Screen() {
         pages.forEach { it.fit(edges.left, edges.top, edges.right, foot, if (pickingShown) edges.bottom + dp(144) else foot) }
     }
 
+    /** What was typed to find videos by name, for the viewer to stay with what was found. */
+    protected open val finding: String? get() = null
+
+    /** A field to type in, with a button that empties it. */
+    protected fun searchPill(hint: String, start: String, typed: (String) -> Unit): Pair<View, EditText> {
+        val f = EditText(this).apply {
+            this.hint = hint
+            setText(start)
+            setTextColor(colors.ink); setHintTextColor(colors.softInk); typeface = Fonts.sans; textSize = 16f
+            background = null; isSingleLine = true; setPaddingRelative(dp(20), 0, 0, 0)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            doAfterTextChanged { typed(it.toString()) }
+            setOnEditorActionListener { _, _, _ -> hideKeyboard(this); true }
+        }
+        val pill = row(f, iconButton(R.drawable.ic_close, "Clear", colors.ink) { f.setText("") }).apply {
+            background = shape(colors.panel, 25)
+            f.layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
+        }
+        return pill to f
+    }
+
+    protected fun hideKeyboard(f: View) {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(f.windowToken, 0)
+        f.clearFocus()
+    }
+
     protected fun attach(g: MediaGrid, source: () -> String) {
         g.onPicked = { if (g === current) showPicking() }
         g.onOpen = { open(g, it, source()) }
@@ -146,7 +173,7 @@ abstract class GridScreen : Screen() {
         ViewerActivity.lastSeen = null
         ViewerActivity.home = { current?.spot(it) }
         startActivity(
-            Intent(this, ViewerActivity::class.java).putExtra("source", source).putExtra("id", m.id),
+            Intent(this, ViewerActivity::class.java).putExtra("source", source).putExtra("id", m.id).putExtra("find", finding),
             ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle(),
         )
     }
@@ -327,7 +354,13 @@ class MainActivity : GridScreen() {
                 orientation = LinearLayout.VERTICAL
                 val search = knob(R.drawable.ic_search, "Search") { startActivity(Intent(this@MainActivity, GridActivity::class.java).putExtra("source", "search:")) }
                 val menu = knob(R.drawable.ic_menu, "Settings") { settings() }
-                addView(if (i == 2) heading(titles[i], knob(R.drawable.ic_plus, "New album") { create() }, search, menu) else heading(titles[i], search, menu),
+                val videos = knob(R.drawable.ic_find_video, "Search videos") { startActivity(Intent(this@MainActivity, GridActivity::class.java).putExtra("source", Library.FIND_VIDEOS)) }
+                val buttons = when (i) {
+                    0 -> arrayOf(videos, search, menu)
+                    1 -> arrayOf(search, menu)
+                    else -> arrayOf(knob(R.drawable.ic_plus, "New album") { create() }, videos, search, menu)
+                }
+                addView(heading(titles[i], *buttons),
                     LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (i == 2) 0 else 6) })
                 if (i == 2) addView(albums.links)
             })
@@ -431,7 +464,7 @@ class GridActivity : GridScreen() {
         current = grid
         attach(grid) { key }
         headline = Headline(this, Library.title(key))
-        val search = key.startsWith("search:")
+        val search = key.startsWith("search:") || key.startsWith(Library.FIND_VIDEOS)
         pages = listOf(Tab(this, grid, if (search) searchBar() else bar(), search))
         grid.emptyText = when (key) {
             "trash" -> "Deleted photos stay here for 30 days before Android removes them"
@@ -463,6 +496,9 @@ class GridActivity : GridScreen() {
             layoutParams = LinearLayout.LayoutParams(-2, dp(48))
             setOnClickListener { grid.pick(Library.spares().map { it.id }, true) }
         }
+        if (key == "videos") buttons += knob(R.drawable.ic_find_video, "Search videos") {
+            startActivity(Intent(this@GridActivity, GridActivity::class.java).putExtra("source", Library.FIND_VIDEOS))
+        }
         if (key.startsWith("album:") || key == "videos") buttons += knob(R.drawable.ic_sort, "Sort") { sortMenu() }
         if (key.startsWith("album:")) buttons += knob(R.drawable.ic_menu, "Album options") {
             Library.albums.firstOrNull { "album:${it.id}" == key }?.let { albumMenu(it) }
@@ -476,34 +512,20 @@ class GridActivity : GridScreen() {
     }
 
     private fun searchBar(): View {
-        val f = EditText(this).apply {
-            hint = "Name, album, video, march 2025"
-            setText(key.substring(7))
-            setTextColor(colors.ink); setHintTextColor(colors.softInk); typeface = Fonts.sans; textSize = 16f
-            background = null; isSingleLine = true; setPaddingRelative(dp(20), 0, 0, 0)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            doAfterTextChanged { key = "search:$it"; fill(); grid.to(0) }
-            setOnEditorActionListener { _, _, _ -> hideKeyboard(); true }
+        val start = if (key.startsWith(Library.FIND_VIDEOS)) Library.FIND_VIDEOS else "search:"
+        val (pill, f) = searchPill(if (start == "search:") "Name, album, video, march 2025" else "Video name", key.removePrefix(start)) {
+            key = start + it; fill(); grid.to(0)
         }
         field = f
-        grid.onScroll = { if (grid.held && f.hasFocus()) hideKeyboard() }
+        grid.onScroll = { if (grid.held && f.hasFocus()) hideKeyboard(f) }
         f.requestFocus()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        val pill = row(f, iconButton(R.drawable.ic_close, "Clear", colors.ink) { f.setText("") }).apply {
-            background = shape(colors.panel, 25)
-            f.layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
-        }
         return LinearLayout(this).apply {
             addView(row(back(), pill).apply {
                 setPadding(dp(14), dp(8), dp(14), dp(10))
                 pill.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) }
             }, LinearLayout.LayoutParams(-1, -2))
         }
-    }
-
-    private fun hideKeyboard() {
-        field?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0); it.clearFocus() }
     }
 
     private fun sortMenu() {
@@ -518,6 +540,7 @@ class GridActivity : GridScreen() {
 
     private fun fill() {
         if (key.startsWith("search:")) grid.emptyText = if (key.length > 7) "Nothing matches \"${key.substring(7)}\"" else ""
+        if (key.startsWith(Library.FIND_VIDEOS)) key.removePrefix(Library.FIND_VIDEOS).let { grid.emptyText = if (it.isBlank()) "No videos here yet" else "No video name has \"$it\"" }
         val items = Library.source(key)
         if (key.startsWith("album:") && items.isEmpty() && Library.loaded && Library.albums.none { "album:${it.id}" == key }) return finish()
         grid.show(items) { Library.sections(key, it) }

@@ -1,5 +1,6 @@
 package space.vortexmc.sleeve
 
+import android.widget.EditText
 import android.Manifest
 import android.app.Activity
 import android.app.Application
@@ -140,6 +141,22 @@ class DeckTest {
         // Photos that go away leave the selection too.
         g.show(g.rows.items.drop(4)) { Sections.DAY }
         assertEquals(2, g.picked.size)
+    }
+
+    @Test fun theVideoSearchNarrowsAsItIsTyped() {
+        val items = day(0, 6).mapIndexed { i, m -> if (i < 3) m.copy(video = true, mime = "video/mp4", name = listOf("Beach trip.mp4", "Cake.mp4", "Beach ball.mp4")[i]) else m }
+        val a = main(items)
+        Shots.screen(a, "videos-button")
+        Shots.tap(a, "Albums"); lay(a); Shots.screen(a, "videos-button-albums"); Shots.tap(a, "Photos"); lay(a)
+        Shots.tap(a, "Search videos")
+        val next = shadowOf(a).nextStartedActivity
+        assertEquals(Library.FIND_VIDEOS, next.getStringExtra("source"))
+        val s = Robolectric.buildActivity(GridActivity::class.java, next).also { open += it }.setup().get()
+        lay(s)
+        assertEquals(3, grid(s).rows.items.size)
+        (Shots.find(s.window.decorView) { it is EditText } as EditText).setText("bea"); lay(s)
+        Shots.screen(s, "videos-search")
+        assertEquals(listOf("Beach trip.mp4", "Beach ball.mp4"), grid(s).rows.items.map { it.name })
     }
 
     @Test fun startsWithThePhotosFromLastTimeAndThenCatchesUp() {

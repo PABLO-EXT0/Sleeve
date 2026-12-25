@@ -70,6 +70,10 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 - **Receiving**: other apps can share photos and videos to Sleeve. A sheet offers Locked or the gallery (album Received). The action `space.vortexmc.sleeve.action.ADD_LOCKED` goes straight to the PIN. What is already in the gallery is moved into Locked; a file from outside it goes in without ever showing in the gallery, and the sender keeps its own copy. Other files than photos and videos are not taken.
 - Locked photos leave only through Share inside Locked, which asks first.
 
+## Video search by name
+
+A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.
+
 ## Updates
 
 The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.

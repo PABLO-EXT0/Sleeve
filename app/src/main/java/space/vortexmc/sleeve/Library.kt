@@ -237,6 +237,9 @@ object Library {
 
     // Sources: the lists that a grid or the viewer can show.
 
+    /** The start of the key for videos found by name. What was typed follows. */
+    const val FIND_VIDEOS = "findvideo:"
+
     fun source(key: String): List<Media> {
         val hidden = Prefs.ids("hidden")
         val seen = if (hidden.isEmpty()) all else all.filter { it.bucketId !in hidden }
@@ -257,6 +260,7 @@ object Library {
                 val id = key.substring(6).toLong()
                 Prefs.sort(key).apply(albums.firstOrNull { it.id == id }?.items ?: emptyList())
             }
+            key.startsWith(FIND_VIDEOS) -> Search.videos(key.removePrefix(FIND_VIDEOS), seen)
             key.startsWith("search:") -> Search.run(key.substring(7), seen, note = Notes::words)
             else -> emptyList()
         }
