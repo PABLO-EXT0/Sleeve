@@ -45,6 +45,8 @@ class TestGallery : Gallery {
     val notes = ArrayList<JSONObject>()
     private var next = 1000L
     var full = false
+    /** Android hasn't allowed removing these yet. */
+    var guarded = false
     var picture: ByteArray? = ByteArray(5000) { it.toByte() }
 
     fun put(id: Long, bytes: ByteArray, name: String = "IMG_$id.jpg", video: Boolean = false, path: String = "DCIM/Camera/") =
@@ -65,7 +67,7 @@ class TestGallery : Gallery {
         return sha
     }
     override fun publish(uri: String, e: Entry) { items[uri]!!.pending = false }
-    override fun remove(uri: String) { items.remove(uri) }
+    override fun remove(uri: String) { if (guarded && items[uri]?.pending == false) throw SecurityException("Ask first"); items.remove(uri) }
     override fun recipes(ids: Set<Long>) = notes.filter { it.getLong("id") in ids || it.getLong("from") in ids }.map { JSONObject(it.toString()) }
     override fun dropRecipes(some: List<JSONObject>) { notes.removeAll { n -> some.any { it.getLong("id") == n.getLong("id") && it.getLong("from") == n.getLong("from") } } }
     override fun giveRecipes(some: List<JSONObject>) { dropRecipes(some); notes += some }
@@ -241,6 +243,54 @@ class LockedTest {
         store().run { settle(true); assertFalse(entries.single().arriving); assertEquals(1000, content(this, entries[0]).size) }
     }
 
+    @Test fun originalsGoAsSoonAsTheirCopiesAreNoted() {
+        val a = data(100_000)
+        val m = gallery.put(1, a)
+        gallery.notes += JSONObject().put("id", 1L).put("from", 1L).put("note", true)
+        val s = store()
+        assertTrue(s.moveIn(listOf(s.add(m) {})).isEmpty())
+        assertTrue(gallery.items.isEmpty() && gallery.notes.isEmpty())
+        // Without a last write, the next start still sees it right.
+        store().run { settle(true); assertFalse(entries.single().arriving); assertArrayEquals(a, content(this, entries[0])) }
+    }
+
+    @Test fun whatCannotBeRemovedWaitsForAndroid() {
+        val m = gallery.put(1, data(1000))
+        gallery.guarded = true
+        val s = store()
+        val waiting = s.moveIn(listOf(s.add(m) {}))
+        assertEquals(1, waiting.size); assertEquals(1, gallery.items.size); assertTrue(s.entries.single().arriving)
+        assertEquals(1, s.settle(false))
+        assertEquals(0, File(dir, "items").list()!!.size)
+    }
+
+    @Test fun nothingIsRemovedIfItCantBeNoted() {
+        val m = gallery.put(1, data(1000))
+        val r = root
+        val s = LockedStore(dir, r, gallery).apply { load() }
+        val e = s.add(m) {}
+        r.wipe()
+        try { s.moveIn(listOf(e)); fail() } catch (x: IllegalStateException) { }
+        assertEquals(1, gallery.items.size); assertEquals(0, File(dir, "items").list()!!.size)
+    }
+
+    @Test fun aStorageThatFillsUpMidwayKeepsEveryOriginalThatIsntSafe() {
+        val a = data(100_000); val b = data(100_000)
+        val m = listOf(gallery.put(1, a), gallery.put(2, b))
+        val s = store()
+        s.moveIn(listOf(s.add(m[0]) {}))
+        // Half way through the second copy.
+        try { s.add(m[1]) { throw java.io.IOException("Full") }; fail() } catch (e: java.io.IOException) { }
+        // And with its copy made, but no room left to note it.
+        val e = s.add(m[1]) {}
+        val block = File(dir, "index.new").apply { delete(); mkdir() }
+        try { s.moveIn(listOf(e)); fail() } catch (x: java.io.IOException) { }
+        block.delete()
+        assertEquals(listOf(m[1].uri.toString()), gallery.items.keys.toList())
+        store().run { settle(true); assertArrayEquals(a, content(this, entries.single())) }
+        assertEquals(1, File(dir, "items").list()!!.size)
+    }
+
     /** At every moment each photo is complete on at least one side, and after the next start it is on exactly one. */
     @Test fun nothingIsLostWhereverItIsKilled() {
         val a = data(150_000); val b = data(300)
@@ -270,6 +320,13 @@ class LockedTest {
                 s.settle(false)
             }
             verify("in, $deleted deleted, step $at")
+            if (!cut) { assertTrue(at > 10); break }
+        }
+        for (at in 0..40) {
+            fresh()
+            val m = listOf(gallery.put(1, a), gallery.put(2, b))
+            val cut = kill(at, store()) { s -> m.forEach { s.moveIn(listOf(s.add(it) {})) }; s.tidy() }
+            verify("in one by one, step $at")
             if (!cut) { assertTrue(at > 10); break }
         }
         for (at in 0..40) {

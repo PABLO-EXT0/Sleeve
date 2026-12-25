@@ -241,9 +241,24 @@ class LockedScreenTest {
         c.close()
         LockedActivity.intake = LockedActivity.Intake(from, listOf(m)) { told++ }
         start(Intent().putExtra("intake", true)); type("123456")
-        gallery.items.clear()
         answer(Activity.RESULT_OK)
-        assertEquals(1, told); assertFalse(Locked.open); assertNotNull(File(app.filesDir, "locked/items").list()!!.single())
+        // One question is all: the original went as soon as its copy was there.
+        assertEquals(1, told); assertFalse(Locked.open); assertTrue(gallery.items.isEmpty()); assertNotNull(File(app.filesDir, "locked/items").list()!!.single())
+    }
+
+    @Test fun asksAboutDeletingWhenAndroidWontLetTheOriginalGo() {
+        setUpAlbum(); a.finish(); calm(); c.close()
+        val m = gallery.put(1, jpeg(1200, 900))
+        gallery.guarded = true
+        var told = 0
+        val from = Robolectric.buildActivity(EditorActivity::class.java, Intent().putExtra("id", 1L)).also { open += it }.setup().get()
+        LockedActivity.intake = LockedActivity.Intake(from, listOf(m)) { told++ }
+        start(Intent().putExtra("intake", true)); type("123456")
+        answer(Activity.RESULT_OK)
+        assertFalse(a.isFinishing); assertEquals(1, gallery.items.size)
+        gallery.items.clear() // Android deletes it.
+        answer(Activity.RESULT_OK)
+        assertEquals(1, told); assertNotNull(File(app.filesDir, "locked/items").list()!!.single())
     }
 
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {

@@ -63,6 +63,8 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 
 Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. While the album is inside the app, copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over.
 
+Moving in asks Android once, at the start. Each original is removed as soon as its copy has been read back, checked and written into the index (small files a few at a time), so only the file being moved needs room twice. Where Android still won't let an original go, it asks about deleting at the end. Stopping keeps what has moved and leaves the rest in the gallery.
+
 ### Keeping it after reinstalling
 
 Off until the user turns it on in the album's options. The files then move to `Documents/Sleeve locked album`, which Android keeps when the app is removed, and Sleeve asks for "All files access" to reach it. A new install finds it with "I had a locked album before".
