@@ -1,5 +1,8 @@
 package space.vortexmc.sleeve
 
+import android.widget.TextView
+import android.view.WindowManager
+import android.view.Gravity
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -63,6 +66,7 @@ class LockedActivity : GridScreen() {
                 getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
             }, LinearLayout.LayoutParams(-1, -2))
             addView(headline, LinearLayout.LayoutParams(-1, dp(82)).apply { marginEnd = dp(18); bottomMargin = dp(4) })
+            addView(shieldBar(), LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(14); marginEnd = dp(14); bottomMargin = dp(8) })
         }))
         frame()
         gate = Gate(this) { onBackPressedDispatcher.onBackPressed() }.apply { elevation = dp(20).toFloat() }
@@ -98,6 +102,52 @@ class LockedActivity : GridScreen() {
             wantKeep -> { wantKeep = false; if (!Locked.kept) explainKeep() }
             Locked.newHelp -> notice("If you forget your ${name()}, the owner of this app can now help", "More") { explainHelp() }
             !Locked.kept && !Locked.place.offered() -> notice("Removing Sleeve would delete these", "Keep them") { explainKeep() }
+        }
+    }
+
+    // Full protection for what was locked instantly
+
+    private lateinit var shieldText: TextView
+    private lateinit var shieldButton: TextView
+    private lateinit var shieldRow: View
+
+    private fun shieldBar(): View {
+        shieldText = text("", 13f, colors.ink).apply { setPadding(0, dp(10), dp(8), dp(10)) }
+        shieldButton = text("", 14f, colors.onPicked, Fonts.bold).apply {
+            gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(16), 0, dp(16), 0); background = ripple(colors.picked, 20); isFocusable = true
+            setOnClickListener { val p = Locked.protecting; if (p != null) p.job.stop = true else protect() }
+        }
+        return row(shieldText, shieldButton).apply {
+            background = shape(colors.panel, 24); setPadding(dp(18), dp(4), dp(6), dp(4)); visibility = View.GONE
+        }.also { shieldText.layoutParams = LinearLayout.LayoutParams(0, -2, 1f); shieldRow = it }
+    }
+
+    private fun protect() {
+        if (Locked.free() < Locked.needed()) return notice("Not enough free space. This needs ${bytes(Locked.needed())} free.")
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Locked.protect { said ->
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!isDestroyed && Locked.open) { showShield(); if (said != null) notice(said) }
+        }
+        showShield()
+    }
+
+    private val watchShield = Runnable { showShield() }
+
+    @SuppressLint("SetTextI18n")
+    private fun showShield() {
+        shieldRow.removeCallbacks(watchShield)
+        val p = Locked.protecting
+        val light = Locked.items.filter { it.light }
+        shieldRow.visibility = if (Locked.open && (p != null || light.isNotEmpty())) View.VISIBLE else View.GONE
+        if (p != null) {
+            // Every byte is written and then checked.
+            shieldText.text = "Protecting ${p.at} of ${p.of}, ${(p.job.past * 50 / p.size).coerceIn(0, 100)}%. Keep Locked open."
+            shieldButton.text = "Stop"
+            shieldRow.postDelayed(watchShield, 300)
+        } else if (light.isNotEmpty()) {
+            shieldText.text = "${if (light.size == 1) "1 video has" else "${light.size} videos have"} light protection. Full needs up to ${bytes(light.maxOf { it.size })} free."
+            shieldButton.text = "Increase protection"
         }
     }
 
@@ -186,6 +236,7 @@ class LockedActivity : GridScreen() {
         if (!Locked.open || coming != null) return
         grid.show(Locked.items) { Library.sections(source, it) }
         headline.count = Locked.items.size
+        showShield()
     }
 
     override fun finish() { Locked.lock(); super.finish() }

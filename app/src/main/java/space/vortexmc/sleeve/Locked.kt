@@ -203,6 +203,8 @@ object Locked {
      */
     fun relocate(keep: Boolean, tick: (Int) -> Unit): Pair<LockedStore?, Boolean> {
         val r = root ?: return null to false
+        // It reads the files that are about to move.
+        protecting?.job?.stop = true
         val moved = try {
             check(keep || keys.boundHere) { "Enter the PIN again first" }
             place.move(keep, tick)
@@ -234,7 +236,7 @@ object Locked {
     fun refresh() {
         val s = store ?: return
         known = s.entries.associateBy { it.media.id }
-        items = known.values.map { it.media }.sortedWith(compareByDescending<Media> { it.taken }.thenByDescending { it.id })
+        items = known.values.map { it.media.copy(light = it.cut) }.sortedWith(compareByDescending<Media> { it.taken }.thenByDescending { it.id })
         Library.changed()
     }
 
@@ -242,6 +244,46 @@ object Locked {
 
     private var front = 0
     private val onLock = ArrayList<() -> Unit>()
+    /** Videos being fully encrypted, one after the other, while the album stays usable. [of] is how many there are. */
+    class Protecting(val of: Int) { val job = Job(); @Volatile var at = 1; @Volatile var size = 1L }
+    @Volatile var protecting: Protecting? = null; private set
+    val shield = Executors.newSingleThreadExecutor()
+
+    /** How much free room the next one needs. */
+    fun needed() = (store?.light()?.minOfOrNull { it.media.size } ?: 0) + SPARE
+
+    /** [ended] gets what to say about it, or null if it was stopped. */
+    fun protect(ended: (String?) -> Unit) {
+        val s = store ?: return
+        val todo = s.light()
+        if (protecting != null || todo.isEmpty()) return
+        val p = Protecting(todo.size).also { protecting = it }
+        shield.execute {
+            var done = 0
+            var full = false
+            for ((i, e) in todo.withIndex()) {
+                if (p.job.stop) break
+                if (free() < e.media.size + SPARE) { full = true; continue }
+                p.at = i + 1; p.size = e.media.size; p.job.past = 0
+                try {
+                    val new = s.fortify(e) { n -> if (p.job.stop) throw Stopped(); p.job.past += n }
+                    // On the worker, so it can't meet a move or a delete half way.
+                    worker.submit { if (store === s && !p.job.stop) { s.adopt(e, new); done++ } else s.discard(new) }.get()
+                    main.post { refresh() }
+                } catch (x: Stopped) { break } catch (x: Exception) { warn("Protecting failed", x) }
+            }
+            main.post {
+                protecting = null
+                ended(when {
+                    p.job.stop -> null
+                    full -> "Not enough free space for all of them. The others still have light protection."
+                    done < todo.size -> "Some couldn't be protected. They still have light protection."
+                    else -> "Fully protected now"
+                })
+            }
+        }
+    }
+
     /** Work that is going on. Locking stops it. */
     internal var job: Job? = null
 
@@ -261,6 +303,7 @@ object Locked {
 
     fun lock() {
         job?.stop = true
+        protecting?.job?.stop = true
         val r = root ?: return
         root = null; store = null; known = emptyMap(); items = emptyList()
         r.wipe()

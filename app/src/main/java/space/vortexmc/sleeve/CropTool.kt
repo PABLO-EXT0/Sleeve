@@ -78,10 +78,10 @@ class CropTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_crop, "Crop") {
     private val pad = ed.dp(24).toFloat()
     private val slop = ViewConfiguration.get(ed).scaledTouchSlop
     private val dim = Paint().apply { color = ed.colors.back and 0xFFFFFF or 0xB8000000.toInt() }
-    private val edge = Paint().apply { style = Paint.Style.STROKE; color = ed.colors.cream; strokeWidth = 1.5f * ed.density }
+    private val edge = Paint().apply { style = Paint.Style.STROKE; color = ed.colors.light; strokeWidth = 1.5f * ed.density }
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = ed.colors.mark; strokeWidth = 4 * ed.density; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val lines = Paint().apply { color = ed.colors.cream and 0xFFFFFF or 0x80000000.toInt(); strokeWidth = ed.density }
-    private val fine = Paint().apply { color = ed.colors.cream and 0xFFFFFF or 0x40000000; strokeWidth = ed.density }
+    private val lines = Paint().apply { color = ed.colors.light and 0xFFFFFF or 0x80000000.toInt(); strokeWidth = ed.density }
+    private val fine = Paint().apply { color = ed.colors.light and 0xFFFFFF or 0x40000000; strokeWidth = ed.density }
     private val path = Path()
     private val outline = Path()
     private var drawn: Edit? = null

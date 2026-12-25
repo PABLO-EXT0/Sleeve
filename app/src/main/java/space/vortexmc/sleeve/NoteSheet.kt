@@ -55,7 +55,7 @@ fun Screen.writeNote(m: Media, done: () -> Unit = {}) {
     })
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; isClickable = true
-        background = GradientDrawable().apply { setColor(this@writeNote.colors.cream); val r = dp(30).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        background = GradientDrawable().apply { setColor(this@writeNote.colors.panel); val r = dp(30).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
         addView(top)
         addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         addView(LinearLayout(context).apply {
@@ -83,7 +83,7 @@ fun Screen.writeNote(m: Media, done: () -> Unit = {}) {
         addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         WindowCompat.setDecorFitsSystemWindows(this, false)
-        WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = true
+        WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = false
     }
     dialog.show()
     field.requestFocus()

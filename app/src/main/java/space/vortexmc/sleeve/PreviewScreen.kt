@@ -23,7 +23,7 @@ abstract class PreviewScreen : Screen() {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(row(
-                iconButton(R.drawable.ic_back, "Back", colors.ink) { onBackPressedDispatcher.onBackPressed() }.apply { background = ripple(colors.cream) },
+                iconButton(R.drawable.ic_back, "Back", colors.ink) { onBackPressedDispatcher.onBackPressed() }.apply { background = ripple(colors.panel) },
                 Headline(this@PreviewScreen, title),
             ).apply {
                 setPaddingRelative(dp(14), 0, dp(14), 0)

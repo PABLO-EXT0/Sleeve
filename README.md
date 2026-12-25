@@ -65,6 +65,8 @@ Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own
 
 **Big videos are moved, not copied** (over 128 MB, with "All files access"). Only their first and last 16 MB are encrypted, checked and kept in the album; then the file is moved to a hidden folder and those parts of it are blanked. That takes seconds and no extra space, and moving it out writes them back. The middle of the video is not encrypted, so someone who copies the file off the phone could repair and watch most of it. The owner chose this trade for speed.
 
+In the album these videos are marked "Light", and **Increase protection** encrypts them completely, one at a time, while the album stays usable. It needs as much free space as the video that is being done, and stops when the app leaves the screen, because the album locks then.
+
 Moving in asks Android once, at the start. Each original is removed as soon as its copy has been read back, checked and written into the index (small files a few at a time), so only the file being moved needs room twice. Where Android still won't let an original go, it asks about deleting at the end. Stopping keeps what has moved and leaves the rest in the gallery.
 
 ### Keeping it after reinstalling

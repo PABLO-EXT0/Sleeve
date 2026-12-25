@@ -172,8 +172,8 @@ class DrawTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_draw, "Draw") {
     override fun draw(c: Canvas) {
         if (base == null || brush != Brush.ERASER) return
         val r = brush.size * ed.density / 2
-        ring.color = ed.colors.ink; ring.strokeWidth = 3 * ed.density; c.drawCircle(fingerX, fingerY, r, ring)
-        ring.color = ed.colors.cream; ring.strokeWidth = 1.5f * ed.density; c.drawCircle(fingerX, fingerY, r, ring)
+        ring.color = ed.colors.deep; ring.strokeWidth = 3 * ed.density; c.drawCircle(fingerX, fingerY, r, ring)
+        ring.color = ed.colors.light; ring.strokeWidth = 1.5f * ed.density; c.drawCircle(fingerX, fingerY, r, ring)
     }
 
     /** The brush as big as it is on the photo. */
