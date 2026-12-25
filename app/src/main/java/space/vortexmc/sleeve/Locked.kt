@@ -68,6 +68,8 @@ object Locked {
 
     private var root: Root? = null
     @Volatile var store: LockedStore? = null; private set
+    /** The same from the moment [worker] has read it, a little before the screens get it. */
+    @Volatile private var read: LockedStore? = null
     @Volatile private var known: Map<Long, Entry> = emptyMap()
     @Volatile var items: List<Media> = emptyList(); private set
     val open get() = store != null
@@ -89,6 +91,7 @@ object Locked {
     internal fun prepare() {
         place = LockedPlace(home, away ?: File(Environment.getExternalStorageDirectory(), LockedPlace.FOLDER), allowed)
         home.mkdirs()
+        asked = File(home, "protect")
         tries = Tries(File(home, "tries"), SystemClock::elapsedRealtime) { Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0) }
     }
 
@@ -164,11 +167,12 @@ object Locked {
         val ok = try { s.load(); true } catch (e: Exception) { warn("Opening the album failed", e); false }
         if (ok) try { tidyPlace(r) } catch (e: Exception) { warn("Tidying up failed", e) }
         if (ok) try { s.settle(true, asking) } catch (e: Exception) { warn("Finishing earlier work failed", e) }
+        if (ok) read = s
         val help = ok && try { keys.addHelp(r) } catch (e: Exception) { warn("Adding the owner's help failed", e); false }
         sweep()
         main.post {
             if (help) newHelp = true
-            if (!ok || front == 0) { r.wipe(); return@post then(Answer.BROKEN) }
+            if (!ok || front == 0) { r.wipe(); read = null; return@post then(Answer.BROKEN) }
             root = r; store = s
             refresh(); Library.refreshSoon()
             then(Answer.OPEN)
@@ -206,7 +210,7 @@ object Locked {
     fun relocate(keep: Boolean, tick: (Int) -> Unit): Pair<LockedStore?, Boolean> {
         val r = root ?: return null to false
         // It reads the files that are about to move.
-        protecting?.job?.stop = true
+        stopProtecting()
         val moved = try {
             check(keep || keys.boundHere) { "Enter the PIN again first" }
             place.move(keep, tick)
@@ -246,10 +250,25 @@ object Locked {
 
     private var front = 0
     private val onLock = ArrayList<() -> Unit>()
-    /** Videos being fully encrypted, one after the other, while the album stays usable. [of] is how many there are. */
-    class Protecting(val of: Int) { val job = Job(); @Volatile var at = 1; @Volatile var size = 1L }
+    /**
+     * Videos being fully encrypted, one after the other. [of] is how many there are. It goes on when the album locks and when
+     * Sleeve is closed, with the keys of just these videos, which are kept in memory and nowhere else.
+     */
+    class Protecting(val of: Int) {
+        val job = Job(); @Volatile var at = 1; @Volatile var size = 1L
+        /** The screen that wants to hear how it went. */
+        var ended: (String?) -> Unit = {}
+        /** How far the current one is. Every byte is written and then checked. */
+        val percent get() = (job.past * 50 / size).coerceIn(0, 100).toInt()
+    }
     @Volatile var protecting: Protecting? = null; private set
     val shield = Executors.newSingleThreadExecutor()
+
+    /** Left behind from the press of the button until the work is done or stopped, so that an interruption is made up for. */
+    private lateinit var asked: File
+    val protectAsked get() = asked.exists()
+    /** Keeps the app running while the work goes on. See [ProtectService]. */
+    internal var keepRunning: () -> Unit = { ProtectService.start(app) }
 
     /** How much free room the next one needs. */
     fun needed() = (store?.light()?.minOfOrNull { it.media.size } ?: 0) + SPARE
@@ -258,32 +277,60 @@ object Locked {
     fun protect(ended: (String?) -> Unit) {
         val s = store ?: return
         val todo = s.light()
-        if (protecting != null || todo.isEmpty()) return
-        val p = Protecting(todo.size).also { protecting = it }
+        if (protecting != null) return
+        if (todo.isEmpty()) { asked.delete(); return }
+        val plans = todo.map(s::plan)
+        val p = Protecting(todo.size).also { protecting = it; it.ended = ended }
+        try { asked.createNewFile() } catch (e: IOException) { warn("Noting the wish failed", e) }
+        keepRunning()
         shield.execute {
             var done = 0
             var full = false
-            for ((i, e) in todo.withIndex()) {
-                if (p.job.stop) break
-                if (free() < e.media.size + SPARE) { full = true; continue }
-                p.at = i + 1; p.size = e.media.size; p.job.past = 0
+            for ((i, plan) in plans.withIndex()) {
+                val e = plan.old
                 try {
-                    val new = s.fortify(e) { n -> if (p.job.stop) throw Stopped(); p.job.past += n }
+                    if (p.job.stop) continue
+                    if (free() < e.media.size + SPARE) { full = true; continue }
+                    p.at = i + 1; p.size = e.media.size; p.job.past = 0
+                    val new = s.fortify(plan) { n -> if (p.job.stop) throw Stopped(); p.job.past += n }
                     // On the worker, so it can't meet a move or a delete half way.
-                    worker.submit { if (store === s && !p.job.stop) { s.adopt(e, new); done++ } else s.discard(new) }.get()
+                    worker.submit {
+                        // Just after unlocking, the list is read already and must not be left behind.
+                        val now = store ?: read
+                        when {
+                            p.job.stop -> s.discard(new)
+                            now == null -> if (s.replaceUnlisted(e, new)) done++
+                            now.entries.any { it.file == e.file && it.out == null } -> { now.adopt(e, new); done++ }
+                            else -> s.discard(new)
+                        }
+                    }.get()
                     main.post { refresh() }
-                } catch (x: Stopped) { break } catch (x: Exception) { warn("Protecting failed", x) }
+                } catch (x: Stopped) { /* The others only have their keys to be wiped. */ } catch (x: Exception) { warn("Protecting failed", x) }
+                finally { plan.keys.wipe() }
             }
             main.post {
                 protecting = null
-                ended(when {
+                // Cut off by the system or by moving the album, it carries on at the next unlock.
+                if (!p.job.stop) asked.delete()
+                val said = when {
                     p.job.stop -> null
-                    full -> "Not enough free space for all of them. The others still have light protection."
-                    done < todo.size -> "Some couldn't be protected. They still have light protection."
-                    else -> "Fully protected now"
-                })
+                    full -> "Not enough free space for all videos. The others still have light protection."
+                    done < todo.size -> "Some videos couldn't be protected. They still have light protection."
+                    else -> "Videos are fully protected now"
+                }
+                p.ended(said)
+                finished(said)
             }
         }
+    }
+
+    /** Told once, when the work ends by itself or is stopped. */
+    internal var finished: (String?) -> Unit = {}
+
+    /** [forGood] is the user's own Stop. Otherwise it carries on at the next unlock. */
+    fun stopProtecting(forGood: Boolean = false) {
+        if (forGood) asked.delete()
+        protecting?.job?.stop = true
     }
 
     /** Work that is going on. Locking stops it. */
@@ -305,9 +352,8 @@ object Locked {
 
     fun lock() {
         job?.stop = true
-        protecting?.job?.stop = true
         val r = root ?: return
-        root = null; store = null; known = emptyMap(); items = emptyList()
+        root = null; store = null; read = null; known = emptyMap(); items = emptyList()
         r.wipe()
         Thumbs.drop { it < -1 }; Previews.drop { it < -1 }
         onLock.toList().forEach { it() }
