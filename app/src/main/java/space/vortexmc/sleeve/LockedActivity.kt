@@ -474,7 +474,7 @@ class LockedActivity : GridScreen() {
     private var asked = false
 
     private fun moveIn(list: List<Media>, wanted: Int) {
-        work("Moving to Locked", list.sumOf { it.size } * 2, { store, tick ->
+        work("Moving to Locked", list.sumOf { it.size } * 2, passes = 2, task = { store, tick ->
             val moved = ArrayList<Entry>()
             val waiting = ArrayList<Entry>()
             val batch = ArrayList<Entry>()
