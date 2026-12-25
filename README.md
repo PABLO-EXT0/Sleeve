@@ -57,6 +57,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `LockedActivity.kt`, `Gate.kt`, `LockedActs.kt` | The locked album: the keypad in front of it, the grid behind it, and moving photos in and out. |
 | `Locked.kt` | Opens the album with the PIN, locks it when the app leaves the screen, and lets the viewer read from it. |
 | `LockedStore.kt` | Its files and index, and what happens to them when moving is cut off at any point. |
+| `ProtectService.kt` | Keeps full protection going when Sleeve is closed, and shows the notification. |
 | `Seal.kt`, `LockedKeys.kt` | The encryption, the wrapped key, and the waits after wrong PINs. |
 | `LockedPlace.kt`, `Scrypt.kt` | Keeping the album after reinstalling: where its files are and moving them, and the slow key from the PIN. |
 | `Owner.kt`, `tools/unlock.html` | The owner's help with a forgotten PIN: the app's side with the public key, and the owner's page with the private one. |
@@ -67,7 +68,7 @@ Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own
 
 **Videos are moved, not copied** (over 8 MB, with "All files access"). Only a 64th at each end (1 to 16 MB) is encrypted, checked and kept in the album; then the file is moved to a hidden folder and those parts of it are blanked. That takes seconds and no extra space, and moving it out writes them back. The middle of the video is not encrypted, so someone who copies the file off the phone could repair and watch most of it. The owner chose this trade for speed.
 
-In the album these videos are marked "Light", and **Increase protection** encrypts them completely, one at a time, while the album stays usable. It needs as much free space as the video that is being done, and stops when the app leaves the screen, because the album locks then.
+In the album these videos are marked "Light", and **Increase protection** encrypts them completely, one at a time, while the album stays usable. It needs as much free space as the video that is being done, and carries on after Locked has closed, with Sleeve closed or the screen off, showing a notification with no names or pictures. The album locks as usual: the work holds only the keys of the videos it was given, in memory. If Android stops it or the phone restarts, it carries on the next time Locked is opened.
 
 Moving in asks Android once, at the start. Each original is removed as soon as its copy has been read back, checked and written into the index (small files a few at a time), so only the file being moved needs room twice. Where Android still won't let an original go, it asks about deleting at the end. Stopping keeps what has moved and leaves the rest in the gallery.
 

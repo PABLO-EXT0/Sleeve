@@ -1,7 +1,6 @@
 package space.vortexmc.sleeve
 
 import android.widget.TextView
-import android.view.WindowManager
 import android.view.Gravity
 import android.Manifest
 import android.annotation.SuppressLint
@@ -9,6 +8,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -58,6 +59,8 @@ class LockedActivity : GridScreen() {
         set(v) { field = v; stepping.isEnabled = v != null }
     private val stepping = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() { step?.invoke() } }
     private val allow = registerForActivityResult(RequestPermission()) { if (Locked.open) bring() }
+    /** The progress is shown as a notification. The work goes on without one if the answer is no. */
+    private val allowNotice = registerForActivityResult(RequestPermission()) { if (Locked.open) startProtecting() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +154,7 @@ class LockedActivity : GridScreen() {
         gate.visibility = View.GONE
         gate.rest("", "")
         fill()
+        resumeProtecting()
         when {
             wantKeep -> { wantKeep = false; if (!Locked.kept) explainKeep() }
             Locked.newHelp -> notice("If you forget your ${name()}, the owner of this app can now help", "More") { explainHelp() }
@@ -168,7 +172,7 @@ class LockedActivity : GridScreen() {
         shieldText = text("", 13f, colors.ink).apply { setPadding(0, dp(10), dp(8), dp(10)) }
         shieldButton = text("", 14f, colors.onPicked, Fonts.bold).apply {
             gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(16), 0, dp(16), 0); background = ripple(colors.picked, 20); isFocusable = true
-            setOnClickListener { val p = Locked.protecting; if (p != null) p.job.stop = true else protect() }
+            setOnClickListener { if (Locked.protecting != null) Locked.stopProtecting(true) else protect() }
         }
         return row(shieldText, shieldButton).apply {
             background = shape(colors.panel, 24); setPadding(dp(18), dp(4), dp(6), dp(4)); visibility = View.GONE
@@ -177,11 +181,27 @@ class LockedActivity : GridScreen() {
 
     private fun protect() {
         if (Locked.free() < Locked.needed()) return notice("Not enough free space. This needs ${bytes(Locked.needed())} free.")
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        Locked.protect { said ->
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (!isDestroyed && Locked.open) { showShield(); if (said != null) notice(said) }
-        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) allowNotice.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else startProtecting()
+    }
+
+    private fun startProtecting() {
+        Locked.protect(::protected)
+        showShield()
+        if (Locked.protecting != null) notice("You can leave Sleeve. It carries on by itself.")
+    }
+
+    private fun protected(said: String?) {
+        if (isDestroyed || !Locked.open) return
+        showShield()
+        if (said != null) notice(said)
+    }
+
+    /** After opening: the screen follows work that is going on, and work that was cut off starts again. */
+    private fun resumeProtecting() {
+        val p = Locked.protecting
+        if (p != null) p.ended = ::protected
+        else if (Locked.protectAsked && Locked.free() >= Locked.needed()) Locked.protect(::protected)
         showShield()
     }
 
@@ -194,8 +214,7 @@ class LockedActivity : GridScreen() {
         val light = Locked.items.filter { it.light }
         shieldRow.visibility = if (Locked.open && (p != null || light.isNotEmpty())) View.VISIBLE else View.GONE
         if (p != null) {
-            // Every byte is written and then checked.
-            shieldText.text = "Protecting ${p.at} of ${p.of}, ${(p.job.past * 50 / p.size).coerceIn(0, 100)}%. Keep Locked open."
+            shieldText.text = "Protecting ${p.at} of ${p.of}, ${p.percent}%. You can leave."
             shieldButton.text = "Stop"
             shieldRow.postDelayed(watchShield, 300)
         } else if (light.isNotEmpty()) {
@@ -277,6 +296,7 @@ class LockedActivity : GridScreen() {
     private fun openOlder() {
         if (Locked.items.isNotEmpty()) return notice("Move these photos out first. Then the older album can be opened.")
         ask("Open the album from before?", "This empty one is replaced by it. Enter the older album's PIN or password.", "Open") {
+            Locked.stopProtecting(true)
             Locked.lock()
             Locked.worker.execute {
                 try { Locked.place.dropHome() } catch (e: Exception) { Locked.warn("Making way for the older album failed", e) }
@@ -377,7 +397,7 @@ class LockedActivity : GridScreen() {
             ), "Allow access") { askAccess() }
             LockedPlace.At.GONE -> return gate.explain("Locked", listOf(
                 R.drawable.ic_trash to "The folder ${LockedPlace.FOLDER} is gone, and the locked photos were in it. If you moved it, put it back and open Locked again.",
-            ), "Start a new album") { Locked.place.forget(); introduce() }
+            ), "Start a new album") { Locked.stopProtecting(true); Locked.place.forget(); introduce() }
             else -> {}
         }
         prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.size == 1) "this" else "these ${coming!!.size}"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
@@ -439,7 +459,7 @@ class LockedActivity : GridScreen() {
         if (Locked.place.at() != LockedPlace.At.AWAY) return
         item("Start a new album", R.drawable.ic_plus, "The old one stays on the phone, still locked") {
             ask("Start a new album?", "The old folder is renamed with \"(old)\" at the end. Nothing is deleted, and it stays locked.", "Start") {
-                try { Locked.place.setAside(); introduce() } catch (e: Exception) { Locked.warn("Setting the old album aside failed", e); notice("That didn't work. Nothing was changed.") }
+                try { Locked.stopProtecting(true); Locked.place.setAside(); introduce() } catch (e: Exception) { Locked.warn("Setting the old album aside failed", e); notice("That didn't work. Nothing was changed.") }
             }
         }
     }

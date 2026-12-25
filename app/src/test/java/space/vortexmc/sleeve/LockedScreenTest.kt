@@ -338,6 +338,33 @@ class LockedScreenTest {
         assertTrue(says("light protection")); shot("light")
     }
 
+    @Test fun fullProtectionGoesOnAfterTheAlbumLocks() {
+        setUpAlbum()
+        val source = File(app.cacheDir, "VID_1.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(LockedStore.BIG + 1000) } }
+        val m = gallery.put(1, ByteArray(10), "VID_1.mp4", true).copy(size = source.length())
+        gallery.files[m.uri.toString()] = source
+        Locked.worker.submit { assertNotNull(Locked.store!!.move(m) {}) }.get()
+        Locked.refresh(); lay(); calm()
+        var kept = false
+        val before = Locked.keepRunning
+        Locked.keepRunning = { kept = true }
+        // Holds the work back until the screen has been left.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        Locked.shield.execute { gate.await() }
+        var said: String? = null
+        Locked.protect { }
+        Locked.finished = { said = it }
+        assertTrue(kept); assertTrue(Locked.protectAsked)
+        c.pause().stop(); assertFalse(Locked.open)
+        gate.countDown()
+        Locked.shield.submit {}.get(); calm()
+        Locked.keepRunning = before; Locked.finished = {}
+        assertEquals("Videos are fully protected now", said)
+        assertNull(Locked.protecting); assertFalse(Locked.protectAsked)
+        c.restart().start().resume(); calm(); type("123456")
+        assertEquals(1, Locked.items.size); assertFalse(Locked.items[0].light)
+    }
+
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {
         setUpAlbum()
         val m = (1L..3L).map { i -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i, it) } }

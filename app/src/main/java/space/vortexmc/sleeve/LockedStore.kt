@@ -120,17 +120,19 @@ class LockedStore(
         round = best?.getLong("round") ?: 0
         recipes = best?.getJSONArray("recipes")?.objects() ?: emptyList()
         val names = known.mapTo(HashSet()) { it.file }
-        for (f in have) if (f.endsWith(".tmp")) File(items, f).delete()
+        // Full protection may be writing one right now.
+        for (f in have) if (f.endsWith(".tmp") && f.removeSuffix(".tmp") !in making) File(items, f).delete()
         val found = have.filter { it !in names && !it.endsWith(".tmp") }.mapNotNull { f ->
             // A file that can't be read is left alone. It may be all there is.
             try { Sealed(File(items, f), root).use { Entry.of(it.head) } } catch (e: Exception) { Log.w("Sleeve", "Unreadable file: ${e.javaClass.simpleName}"); null }
         }
         entries = known.filter { it.file in have } + found
         replaced(names)
-        // It was moved out completely, and only the note about it is missing.
-        known.filter { it.file !in have && it.out?.startsWith(FILE) == false }.forEach { giveBack(it, it.out!!) }
+        // It was moved out completely, and only the note about it is missing. Unless a fully encrypted one took its place.
+        val taken = found.mapNotNullTo(HashSet()) { it.over }
+        known.filter { it.file !in have && it.file !in taken && it.out?.startsWith(FILE) == false }.forEach { giveBack(it, it.out!!) }
         if (recipes.isNotEmpty()) gallery.dropRecipes(recipes)
-        val now = entries.mapTo(HashSet()) { twin(it.file).hex() }
+        val now = (entries.map { it.file } + making).mapTo(HashSet()) { twin(it).hex() }
         previews.list()!!.filter { it.substringBefore('.') !in now }.forEach { File(previews, it).delete() }
         if (entries != known) save()
     }
@@ -150,7 +152,10 @@ class LockedStore(
 
     private fun body(e: Entry) = bodies.map { File(it, e.file) }.firstOrNull { it.exists() }
 
-    /** A video that was being fully encrypted when the app was closed. Exactly one of the two stays. */
+    /**
+     * A video that was fully encrypted while the album was locked, or whose encrypting was cut off. Exactly one of the two stays.
+     * A file only gets its name once every byte of it was checked.
+     */
     private fun replaced(noted: Set<String>) {
         for (n in entries.filter { it.over != null }) {
             val old = n.over!!
@@ -159,9 +164,9 @@ class LockedStore(
                 val there = entries.firstOrNull { it.file == old }
                 if (there != null) { wipe(there); change(there, null) } else bodies.forEach { File(it, old).delete() }
             } else {
-                // Never noted: it goes, as long as the old one is whole.
+                // Never noted: it goes, as long as the old one is whole. If that one was already being removed, it is what is left of it that goes.
                 val there = entries.firstOrNull { it.file == old } ?: continue
-                if (body(there)?.length() == there.media.size) { wipe(n); change(n, null) }
+                if (body(there)?.length() == there.media.size) { wipe(n); change(n, null) } else { wipe(there); change(there, null) }
             }
         }
     }
@@ -488,34 +493,58 @@ class LockedStore(
     /** Those of which only the start and the end are encrypted. */
     fun light() = entries.filter { it.cut && !it.arriving && it.out == null }
 
+    /** One video to be fully encrypted: the name the new file will have, and the keys of just these two. */
+    class Plan(val old: Entry, val id: ByteArray, val keys: Handful) { val name get() = id.hex() }
+
+    /** To be called while the album is open. */
+    fun plan(e: Entry): Plan = random(16).let { id -> Plan(e, id, Handful(root, listOf(e.file.unhex(), twin(e.file), id, twin(id.hex())))) }
+
     /**
      * Encrypts all of a moved video into a new file beside the old one, and checks it. Nothing that exists is touched, so this
-     * may run while the album is being looked at. [adopt] or [discard] what it returns.
+     * may run while the album is being looked at, or while it is locked. [adopt] or [discard] what it returns.
      */
-    fun fortify(e: Entry, tick: (Int) -> Unit): Entry {
-        val id = random(16)
-        val new = Entry.of(id.hex(), e.media).let { e.copy(file = id.hex(), media = it.media.copy(id = it.media.id, size = e.media.size, light = false), was = null, over = e.file) }
+    fun fortify(p: Plan, tick: (Int) -> Unit): Entry {
+        val e = p.old
+        val new = Entry.of(p.name, e.media).let { e.copy(file = p.name, media = it.media.copy(id = it.media.id, size = e.media.size, light = false), was = null, over = e.file) }
         val temp = File(items, "${new.file}.tmp")
+        making += new.file
         try {
-            val sha = open(e).use { s -> Sealed.write(temp, id, root, new.json(), s.stream(), tick) }.hex()
+            val sha = Sealed(file(e), p.keys, bodies).use { s -> Sealed.write(temp, p.id, p.keys, new.json(), s.stream(), tick) }.hex()
             step("sealed")
-            if (Sealed(temp, root).use { it.stream().drain(tick) } != sha) throw IOException("The copy differs")
-            preview(e)?.let { b -> Sealed.write(small(new), twin(new.file), root, JSONObject(), b.inputStream()) }
+            if (Sealed(temp, p.keys).use { it.stream().drain(tick) } != sha) throw IOException("The copy differs")
+            try {
+                Sealed(small(e), p.keys).use { it.all() }.let { b -> Sealed.write(small(new), twin(new.file), p.keys, JSONObject(), b.inputStream()) }
+            } catch (x: Exception) { small(new).delete() }
             return new.copy(sha = sha)
         } catch (x: Exception) { discard(new); throw x }
     }
 
-    fun discard(new: Entry) { File(items, "${new.file}.tmp").delete(); small(new).delete() }
+    fun discard(new: Entry) { File(items, "${new.file}.tmp").delete(); small(new).delete(); making -= new.file }
 
     /** Puts the fully encrypted one in the place of [old], unless that has been moved out or deleted in the meantime. */
     fun adopt(old: Entry, new: Entry) {
-        if (old !in entries) return discard(new)
+        if (entries.none { it.file == old.file && it.out == null }) return discard(new)
         File(items, "${new.file}.tmp").moveTo(file(new))
+        making -= new.file
         step("named")
         entries = entries.map { if (it.file == old.file) new else it }
-        save()
+        // Locking in this very moment takes the key of the list away. The new file says itself what it is.
+        try { save() } catch (e: Exception) { Log.w("Sleeve", "The list will be written later: ${e.javaClass.simpleName}") }
         step("noted")
         wipe(old)
+    }
+
+    /**
+     * The same while the album is locked. The list can't be written then, so only the files change places, and the next unlock
+     * finds the new one by what it says about itself. Returns false if [old] is gone.
+     */
+    fun replaceUnlisted(old: Entry, new: Entry): Boolean {
+        if (!file(old).exists()) { discard(new); return false }
+        File(items, "${new.file}.tmp").moveTo(file(new))
+        making -= new.file
+        step("named")
+        wipe(old)
+        return true
     }
     fun preview(e: Entry): ByteArray? = try { Sealed(small(e), root).use { it.all() } } catch (x: Exception) { null }
 
@@ -523,6 +552,8 @@ class LockedStore(
         private val INDEX = "index".toByteArray()
         private const val FILE = "file:"
         private const val NOMEDIA = ".nomedia"
+        /** New files of full protection that are not in place yet. Reading the album leaves them alone. */
+        private val making: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         /** Videos over [BIG] are moved. Smaller ones are quick to encrypt whole. */
         const val BIG = 8_000_000L
         const val ENDS = 16_000_000L
