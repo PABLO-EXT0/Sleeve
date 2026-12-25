@@ -405,7 +405,7 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
             text("Compress more in VidSize", 14f, font = Fonts.bold).apply {
                 gravity = Gravity.CENTER; background = ripple(this@VideoActivity.colors.raised, 22); isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { setMargins(dp(18), dp(6), dp(18), dp(10)) }
-                setOnClickListener { main?.pause(); VidSize.open(this@VideoActivity, media) }
+                setOnClickListener { main?.pause(); VidSize.open(this@VideoActivity, listOf(media)) }
             },
         )
     }
@@ -534,20 +534,24 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
     }
 }
 
-/** The owner's own app for making videos smaller. */
+/** The owner's own app for making videos smaller. It gets the videos to read, and saves what it makes as new files. */
 object VidSize {
     const val APP = "com.vidsize.app"
     const val PAGE = "https://vortexmc.space/vidsize/"
 
-    fun open(s: Screen, m: Media) {
-        val send = Intent(Intent.ACTION_SEND).setPackage(APP).setType(m.mime).putExtra(Intent.EXTRA_STREAM, m.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .apply { clipData = android.content.ClipData.newRawUri(null, m.uri) }
+    fun open(s: Screen, items: List<Media>) {
+        // Locked videos never get here, and must never leave if they do.
+        val videos = items.filter { it.video && !it.locked }
+        if (videos.isEmpty()) return
+        val send = Sharing.intent(s, videos.map { it.uri }, videos.map { it.mime }).setPackage(APP)
         val app = s.packageManager.getLaunchIntentForPackage(APP)
         when {
-            send.resolveActivity(s.packageManager) != null -> go(s, send)
-            // It can't be given a video yet, so say what to do there.
-            app != null -> s.ask("Open VidSize?", "Choose ${m.name} there. It is in the album ${m.bucket}.", "Open") { go(s, app) }
-            else -> go(s, Intent(Intent.ACTION_VIEW, Uri.parse(PAGE)))
+            send.resolveActivity(s.packageManager) != null -> try { s.startActivity(send) } catch (e: RuntimeException) {
+                s.notice(if (videos.size > 1) "That's too many to send at once. Try fewer." else "Couldn't send this to VidSize")
+            }
+            // A VidSize from before it could be sent videos.
+            app != null -> s.ask("Update VidSize first", "This VidSize can't take videos from Sleeve yet. Open it to update it, then try again.", "Open VidSize") { go(s, app) }
+            else -> s.ask("VidSize isn't installed", "VidSize is the app that makes videos smaller. Install it, then try again.", "Get VidSize") { go(s, Intent(Intent.ACTION_VIEW, Uri.parse(PAGE))) }
         }
     }
     private fun go(s: Screen, i: Intent) { try { s.startActivity(i) } catch (e: Exception) { s.notice("No app can open this") } }
