@@ -27,8 +27,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -167,7 +165,7 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
         track.visibility = if (tab == 2 && film.music != null) View.VISIBLE else View.GONE
         film.music?.let { track.text = "${it.name}, from ${Film.time(it.start)}" }
         undoButton.on(past.isNotEmpty() || before.let { it != null && it != film })
-        main?.volume = if (film.mute) 0f else 1f
+        main?.let { sound(it) }
         song?.volume = film.music?.volume ?: 0f
         if (cards.isNotEmpty()) sizes()
         shapes?.let { v ->
@@ -194,10 +192,9 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
 
     private fun player(): ExoPlayer = main ?: ExoPlayer.Builder(this).build().also { p ->
         main = p
-        p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         p.setHandleAudioBecomingNoisy(true)
         p.setVideoTextureView(stage.picture)
-        p.volume = if (film.mute) 0f else 1f
+        sound(p)
         p.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { stage.picture.alpha = 1f }
             override fun onIsPlayingChanged(on: Boolean) {
@@ -208,6 +205,9 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
             override fun onPlayerError(e: PlaybackException) { loaded = null; notice("This phone can't play this video") }
         })
     }
+
+    /** Added music is heard even when the video's own sound is off. */
+    private fun sound(p: ExoPlayer) = p.sound(!film.mute, !film.mute || film.music != null)
 
     private fun show(pieces: List<Piece>, i: Int, at: Long) {
         val s = source ?: return

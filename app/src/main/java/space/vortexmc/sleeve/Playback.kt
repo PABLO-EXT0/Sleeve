@@ -22,6 +22,16 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
+/**
+ * Turns a video's sound [on] or off. A silent video doesn't ask Android for the sound, so another app's music
+ * plays on. [needed] is for a muted video that still makes a sound some other way.
+ */
+@OptIn(UnstableApi::class)
+internal fun ExoPlayer.sound(on: Boolean, needed: Boolean = on) {
+    volume = if (on) 1f else 0f
+    setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), needed)
+}
+
 /** Plays the video on one page at a time, and owns the bar that controls it. */
 @SuppressLint("SetTextI18n")
 @OptIn(UnstableApi::class)
@@ -35,7 +45,7 @@ class Playback(private val v: ViewerActivity) {
     private var turned = false
 
     private val playButton = v.iconButton(R.drawable.ic_play, "Play", v.colors.ink) { toggle() }
-    private val muteButton = v.iconButton(R.drawable.ic_sound, "Mute", v.colors.ink) { muted = !muted; player?.volume = if (muted) 0f else 1f; show() }
+    private val muteButton = v.iconButton(R.drawable.ic_sound, "Mute", v.colors.ink) { muted = !muted; player?.sound(!muted); show() }
     private val speedButton = v.text("1x", 14f, v.colors.ink, Fonts.bold).apply {
         gravity = Gravity.CENTER; minWidth = dp(48); minHeight = dp(48); background = v.ripple(null); contentDescription = "Speed"; isFocusable = true
         setOnClickListener {
@@ -127,10 +137,9 @@ class Playback(private val v: ViewerActivity) {
         page = p
         player = ExoPlayer.Builder(v).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .apply { if (m.locked) setMediaSourceFactory(DefaultMediaSourceFactory { LockedSource() }) }.build().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setHandleAudioBecomingNoisy(true)
             setVideoTextureView(p.surface())
-            volume = if (muted) 0f else 1f
+            sound(!muted)
             setPlaybackSpeed(speed)
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() = p.videoReady()
