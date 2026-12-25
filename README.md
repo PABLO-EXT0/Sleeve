@@ -64,6 +64,8 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 
 ### The locked album
 
+Inside it, photos and videos can have a heart and be put into albums, and chips above the grid narrow what is shown. Both are written only in the album's encrypted index.
+
 Photos are encrypted with AES-256-GCM in chunks of 64 KB, each file with its own key. Those keys come from one random key, which is wrapped with the PIN (PBKDF2) and a key in the phone's secure hardware. While the album is inside the app, copied files can't be tried out on another machine. Someone who can run code as this app on the unlocked phone can still see what the user sees while the album is open, and a short PIN can be guessed on a phone whose system has been taken over.
 
 **Videos are moved, not copied** (over 8 MB, with "All files access"). Only a 64th at each end (1 to 16 MB) is encrypted, checked and kept in the album; then the file is moved to a hidden folder and those parts of it are blanked. That takes seconds and no extra space, and moving it out writes them back. The middle of the video is not encrypted, so someone who copies the file off the phone could repair and watch most of it. The owner chose this trade for speed.

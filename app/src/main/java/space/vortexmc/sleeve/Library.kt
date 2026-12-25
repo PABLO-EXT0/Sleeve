@@ -255,7 +255,7 @@ object Library {
             key == "large" -> seen.filter { it.size >= 10_000_000 }.sortedByDescending { it.size }
             key == "copies" -> liveCopies()
             key == "trash" -> trash
-            key == Locked.KEY -> Locked.items
+            key == Locked.KEY -> Locked.shown()
             key.startsWith("album:") -> {
                 val id = key.substring(6).toLong()
                 Prefs.sort(key).apply(albums.firstOrNull { it.id == id }?.items ?: emptyList())

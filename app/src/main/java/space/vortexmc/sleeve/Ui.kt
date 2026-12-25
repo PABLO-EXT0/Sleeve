@@ -290,6 +290,9 @@ fun Screen.askName(title: String, initial: String, yes: String, tidy: (String) -
     val d = question().setTitle(title).setView(box)
         .setPositiveButton(yes) { _, _ -> tidy(field.text.toString())?.let(then) }.setNegativeButton("Cancel", null).create()
     d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    // A name typed behind the lock isn't for screenshots, or for the keyboard to remember.
+    if (window.attributes.flags and FLAG_SECURE != 0) field.imeOptions = field.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+    track(d)
     d.show()
     d.dress(this)
     field.requestFocus()

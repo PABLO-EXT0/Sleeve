@@ -422,6 +422,48 @@ class LockedTest {
         }
     }
 
+    @Test fun heartsAndAlbumsStayAndAreOnlyWrittenEncrypted() {
+        val s = store()
+        lockAll(s, listOf(gallery.put(1, data(1000)), gallery.put(2, data(2000))))
+        val (a, b) = s.entries
+        val trip = s.newAlbum("Secret trip")
+        s.like(setOf(a.file), true); s.put(setOf(a.file, b.file), trip)
+        val again = store()
+        assertEquals(listOf(LockedAlbum(trip, "Secret trip")), again.albums)
+        assertEquals(listOf(true, false), again.entries.map { it.media.favorite })
+        assertEquals(listOf(trip, trip), again.entries.map { it.album })
+        for (f in dir.walk().filter { it.isFile }) assertFalse(f.name, "Secret trip" in String(f.readBytes(), Charsets.ISO_8859_1))
+        again.renameAlbum(trip, "Trip"); again.put(setOf(b.file), null)
+        assertEquals("Trip", store().albums.single().name)
+        assertEquals(listOf(trip, null), store().entries.map { it.album })
+        again.dropAlbum(trip)
+        val after = store()
+        assertTrue(after.albums.isEmpty()); assertEquals(2, after.entries.size)
+        assertTrue(after.entries.all { it.album == null }); assertTrue(after.entries[0].media.favorite)
+        // The heart goes out with it.
+        after.release(after.entries[0]) {}
+        assertTrue(gallery.items.values.single().media.favorite)
+    }
+
+    @Test fun fullProtectionKeepsTheHeartAndAlbumGivenWhileItRan() {
+        for (locked in listOf(false, true)) {
+            dir.deleteRecursively(); own.deleteRecursively(); camera.deleteRecursively(); gallery.items.clear()
+            val (m, _) = video(1, data(400_000))
+            videos().apply { move(m) {}; tidy() }
+            val s = videos()
+            val plan = s.plan(s.light().single())
+            val new = s.fortify(plan) {}
+            val album = s.newAlbum("Later")
+            s.like(setOf(plan.old.file), true); s.put(setOf(plan.old.file), album)
+            if (locked) assertTrue(s.replaceUnlisted(plan.old, new)) else s.adopt(plan.old, new)
+            // Looked at before full protection finished, changed after it.
+            if (!locked) s.like(setOf(plan.old.file), true)
+            val e = videos().entries.single()
+            assertEquals("locked=$locked", new.file, e.file)
+            assertTrue("locked=$locked", e.media.favorite); assertEquals(album, e.album)
+        }
+    }
+
     @Test fun theKeysForProtectingOpenNothingElse() {
         val (m, _) = video(1, data(300_000))
         val (n, _) = video(2, data(300_000))

@@ -21,6 +21,8 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.text.TextUtils
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.view.inputmethod.EditorInfo
@@ -84,8 +86,10 @@ class LockedActivity : GridScreen() {
             searchRow = searchBar()
             addView(searchRow, LinearLayout.LayoutParams(-1, -2))
             addView(headline, LinearLayout.LayoutParams(-1, dp(82)).apply { marginEnd = dp(18); bottomMargin = dp(4) })
+            addView(chipBars(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
             addView(shieldBar(), LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(14); marginEnd = dp(14); bottomMargin = dp(8) })
         }))
+        onBackPressedDispatcher.addCallback(this, narrowed)
         // Before frame(), so that "back" stops selecting first and closes the search after that.
         onBackPressedDispatcher.addCallback(this, searching)
         frame()
@@ -113,6 +117,7 @@ class LockedActivity : GridScreen() {
     private fun startSearch() {
         grid.stopPicking()
         finding = ""
+        narrowed.isEnabled = false
         topRow.visibility = View.GONE; headline.visibility = View.GONE; searchRow.visibility = View.VISIBLE
         fill(); grid.to(0)
         searchField.requestFocus()
@@ -136,7 +141,9 @@ class LockedActivity : GridScreen() {
         grid.stopPicking()
         endSearch(refill = false)
         grid.show(emptyList()) { Sections.DAY }
-        headline.count = -1
+        headline.count = -1; headline.title = "Locked"
+        chips.visibility = View.GONE; filters.removeAllViews(); albumChips.removeAllViews(); chipsFor = null
+        narrowed.isEnabled = false
         val moving = coming != null
         if (moving) coming?.ended?.invoke("Moving stopped because you left the app. Open Locked to see what is there.")
         coming = null
@@ -161,6 +168,74 @@ class LockedActivity : GridScreen() {
             !Locked.kept && !Locked.place.offered() -> notice("Removing Sleeve would delete these", "Keep them") { explainKeep() }
         }
     }
+
+    // Filters and albums
+
+    private lateinit var chips: LinearLayout
+    private lateinit var filters: LinearLayout
+    private lateinit var albumChips: LinearLayout
+    /** What the chips were last made from. */
+    private var chipsFor: Any? = null
+    /** "Back" shows everything again before it leaves. */
+    private val narrowed = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = narrow(Locked.Only.ALL, null) }
+
+    private fun chipBars(): View {
+        fun line(into: LinearLayout) = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
+            setPadding(dp(14), 0, dp(14), 0)
+            addView(into)
+        }
+        filters = LinearLayout(this); albumChips = LinearLayout(this)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            addView(line(filters)); addView(line(albumChips))
+        }.also { chips = it }
+    }
+
+    private fun chip(label: String, on: Boolean, tap: () -> Unit) = text(label, 14f, if (on) colors.onPicked else colors.ink, Fonts.bold).apply {
+        gravity = Gravity.CENTER; minHeight = dp(40); setPadding(dp(16), 0, dp(16), 0); isSingleLine = true
+        maxWidth = dp(220); ellipsize = TextUtils.TruncateAt.END
+        background = ripple(if (on) colors.picked else colors.panel, 20); isFocusable = true; isSelected = on
+        setOnClickListener { tap() }
+        layoutParams = LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8); topMargin = dp(4); bottomMargin = dp(4) }
+    }
+
+    private fun showChips() {
+        val albums = Locked.albums
+        chips.visibility = if (Locked.items.isEmpty() && albums.isEmpty()) View.GONE else View.VISIBLE
+        val now = Triple(Locked.only, Locked.album, albums)
+        if (now == chipsFor) return
+        chipsFor = now
+        filters.removeAllViews(); albumChips.removeAllViews()
+        for (o in Locked.Only.entries) filters.addView(chip(o.label, o == Locked.only && (o != Locked.Only.ALL || Locked.album == null)) {
+            // "All" is the way out of an album too. The others look inside it.
+            narrow(o, if (o == Locked.Only.ALL) null else Locked.album)
+        })
+        for (a in albums) {
+            val on = a.id == Locked.album
+            albumChips.addView(chip(if (on) "${a.name}  \u22ef" else a.name, on) { if (on) albumOptions(a) else narrow(Locked.Only.ALL, a.id) }.apply {
+                contentDescription = if (on) "Album ${a.name}, options" else "Album ${a.name}"
+                setOnLongClickListener { albumOptions(a); true }
+            })
+        }
+        albumChips.addView(chip("+ New album", false) {
+            askName("New album", "", "Make") { name ->
+                var id: String? = null
+                Locked.edit({ id = it.newAlbum(name) }) { ok -> if (ok) narrow(Locked.Only.ALL, id) else notice("That couldn't be saved. Try again.") }
+            }
+        })
+    }
+
+    private fun narrow(only: Locked.Only, album: String?) {
+        grid.stopPicking()
+        Locked.only = only; Locked.album = album
+        fill(); grid.to(0)
+    }
+
+    private fun albumOptions(a: LockedAlbum) = Sheet(this, a.name).apply {
+        item("Rename", R.drawable.ic_text) { askName("Rename album", a.name, "Rename") { name -> Locked.edit({ it.renameAlbum(a.id, name) }) } }
+        item("Delete album", R.drawable.ic_trash, "What is in it stays in Locked") { Locked.edit({ it.dropAlbum(a.id) }) }
+    }.show()
 
     // Full protection for what was locked instantly
 
@@ -308,13 +383,22 @@ class LockedActivity : GridScreen() {
     private fun fill() {
         if (!Locked.open || coming != null) return
         val asked = finding
+        if (Locked.albums.none { it.id == Locked.album }) Locked.album = null
+        val album = Locked.albums.firstOrNull { it.id == Locked.album }
+        val list = Locked.shown()
+        val all = Locked.only == Locked.Only.ALL && album == null
         grid.emptyText = when {
-            asked == null -> "Nothing here yet\nSelect photos anywhere and choose Move to Locked"
-            asked.isBlank() -> "No videos in here"
-            else -> "No video name has \"$asked\""
+            asked != null && !all -> if (asked.isBlank()) "No videos here\nClose the search and tap All to see everything" else "No video here has \"$asked\"\nTap All to search everything"
+            asked != null -> if (asked.isBlank()) "No videos in here" else "No video name has \"$asked\""
+            Locked.items.isEmpty() && album == null -> "Nothing here yet\nSelect photos anywhere and choose Move to Locked"
+            album != null && Locked.only == Locked.Only.ALL -> "Nothing in this album yet\nTap All, select photos and choose Album"
+            else -> "Nothing here fits\nTap All to see everything"
         }
-        grid.show(if (asked == null) Locked.items else Search.videos(asked, Locked.items)) { Library.sections(source, it) }
-        headline.count = Locked.items.size
+        grid.show(if (asked == null) list else Search.videos(asked, list)) { Library.sections(source, it) }
+        headline.title = album?.name ?: "Locked"
+        headline.count = list.size
+        narrowed.isEnabled = !all && asked == null
+        showChips()
         showShield()
     }
 
