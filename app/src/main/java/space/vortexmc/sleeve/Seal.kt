@@ -52,19 +52,32 @@ fun File.moveTo(to: File) {
     try { FileChannel.open(to.parentFile!!.toPath(), StandardOpenOption.READ).use { it.force(true) } } catch (e: IOException) { /* Not every file system can. */ }
 }
 
+/** Gives the key of one file, by the file's name. */
+interface Keys { fun keyFor(name: ByteArray): ByteArray }
+
+/**
+ * The keys of a few files and nothing else: no other file, not the list of what is in the album, and nothing new can be made with
+ * them. Work that goes on after the album has locked gets these instead of the [Root].
+ */
+class Handful private constructor(private val some: Map<String, ByteArray>) : Keys {
+    constructor(root: Root, names: List<ByteArray>) : this(names.associate { it.hex() to root.keyFor(it) })
+    @Synchronized override fun keyFor(name: ByteArray) = some[name.hex()]?.takeIf { k -> k.any { it != 0.toByte() } }?.clone() ?: throw IllegalStateException("Locked")
+    @Synchronized fun wipe() { some.values.forEach { it.fill(0) } }
+}
+
 /** The key everything in the album depends on. Every file gets its own key made from it. Once wiped it refuses to work, so nothing can be encrypted with zeros by accident. */
-class Root(private val raw: ByteArray) {
+class Root(private val raw: ByteArray) : Keys {
     private var dead = false
     @Synchronized fun <T> use(block: (ByteArray) -> T): T { check(!dead) { "Locked" }; return block(raw) }
     @Synchronized fun wipe() { raw.fill(0); dead = true }
-    fun keyFor(name: ByteArray) = use { hmac(it, name) }
+    override fun keyFor(name: ByteArray) = use { hmac(it, name) }
 }
 
 /**
  * One encrypted file: a start of [FRONT] readable bytes, a header, then the content in chunks that can be read in any order.
  * Every chunk is tied to this file, to its place and to whether it is the last one, so changing, swapping or cutting anything is noticed.
  */
-class Sealed(file: File, root: Root, private val bodies: List<File> = emptyList()) : Closeable {
+class Sealed(file: File, root: Keys, private val bodies: List<File> = emptyList()) : Closeable {
     private val f = RandomAccessFile(file, "r")
     private val key: SecretKey
     private val front = ByteArray(FRONT)
@@ -188,7 +201,7 @@ class Sealed(file: File, root: Root, private val bodies: List<File> = emptyList(
         private fun about(front: ByteArray, i: Long, end: Boolean) = ByteBuffer.allocate(FRONT + 9).put(front).putLong(i).put(if (end) 1 else 0).array()
 
         /** Writes [from] into [to], which is named after [id], together with [head]. Returns the content's hash, which goes into the header as well. */
-        fun write(to: File, id: ByteArray, root: Root, head: JSONObject, from: InputStream, tick: (Int) -> Unit = {}): ByteArray {
+        fun write(to: File, id: ByteArray, root: Keys, head: JSONObject, from: InputStream, tick: (Int) -> Unit = {}): ByteArray {
             val key = Raw(root.keyFor(id))
             // Padded, so the length of the name can't be told from the outside. The size and the hash are only known at the end.
             val room = (head.toString().toByteArray().size + 160 + 1023) / 1024 * 1024

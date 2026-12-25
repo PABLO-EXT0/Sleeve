@@ -366,7 +366,7 @@ class LockedTest {
             val s = videos()
             var n = 0
             s.step = { if (n++ == at) throw Killed() }
-            val cut = try { val old = s.light().single(); s.adopt(old, s.fortify(old) {}); false } catch (e: Killed) { true }
+            val cut = try { val old = s.light().single(); s.adopt(old, s.fortify(s.plan(old)) {}); false } catch (e: Killed) { true }
             if (lost) listOf("index", "index.old", "index.new").forEach { File(dir, it).delete() }
             val after = videos().apply { settle(true) }
             val what = "step $at, index lost $lost"
@@ -389,10 +389,49 @@ class LockedTest {
         videos().apply { move(m) {}; tidy() }
         val s = videos()
         val old = s.light().single()
-        val new = s.fortify(old) {}
+        val new = s.fortify(s.plan(old)) {}
         s.release(old) {}
         s.adopt(old, new)
         assertTrue(s.entries.isEmpty()); assertTrue(f.exists()); assertEquals(0, File(dir, "items").list()!!.size)
+    }
+
+    @Test fun fullProtectionWhileLockedKeepsTheVideoWhereverItIsKilled() {
+        val a = data(400_000)
+        for (at in 0..10) {
+            dir.deleteRecursively(); own.deleteRecursively(); camera.deleteRecursively(); gallery.items.clear()
+            val (m, _) = video(1, a)
+            videos().apply { move(m) {}; tidy() }
+            val r = root
+            val s = LockedStore(dir, r, gallery, listOf(own, beside)).apply { load() }
+            val plan = s.plan(s.light().single())
+            // The album locks. Only the keys of this one video are left.
+            r.wipe()
+            var n = 0
+            s.step = { if (n++ == at) throw Killed() }
+            val cut = try { assertTrue(s.replaceUnlisted(plan.old, s.fortify(plan) {})); false } catch (e: Killed) { true }
+            val after = videos().apply { settle(true) }
+            val what = "step $at"
+            assertEquals(what, 1, after.entries.size)
+            assertArrayEquals(what, a, content(after, after.entries[0]))
+            assertEquals(what, 1, File(dir, "items").list()!!.count { !it.endsWith(".tmp") })
+            if (!cut) {
+                assertTrue(at > 0)
+                assertTrue(after.light().isEmpty()); assertEquals(0, own.list()!!.count { it != ".nomedia" })
+                break
+            }
+        }
+    }
+
+    @Test fun theKeysForProtectingOpenNothingElse() {
+        val (m, _) = video(1, data(300_000))
+        val (n, _) = video(2, data(300_000))
+        val s = videos()
+        val one = s.move(m) {}!!; val two = s.move(n) {}!!
+        val plan = s.plan(one)
+        Sealed(File(File(dir, "items"), one.file), plan.keys).close()
+        refused("another video") { Sealed(File(File(dir, "items"), two.file), plan.keys) }
+        plan.keys.wipe()
+        refused("after wiping") { Sealed(File(File(dir, "items"), one.file), plan.keys) }
     }
 
     @Test fun originalsGoAsSoonAsTheirCopiesAreNoted() {
