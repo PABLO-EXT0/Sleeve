@@ -39,15 +39,17 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
     /** The lightly protected file that this fully encrypted one takes the place of. */
     val over: String? = null,
     /** The album inside the locked one that it was put into. */
-    val album: String? = null) {
+    val album: String? = null,
+    /** When it was locked, or 0 for those locked before this was noted. */
+    val added: Long = 0) {
     /** A big video that was moved, not copied: [was] is where its file lay, and only its two ends are encrypted. */
     val cut get() = was != null
     val original: Uri get() = media.copy(id = from, volume = volume).uri
 
     /** With the heart and the album of [old], whose place this fully encrypted one takes. */
-    fun carrying(old: Entry) = copy(album = old.album, media = media.copy(favorite = old.media.favorite))
+    fun carrying(old: Entry) = copy(album = old.album, added = old.added, media = media.copy(favorite = old.media.favorite))
 
-    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).put("over", over).put("album", album).apply {
+    fun json(): JSONObject = JSONObject().put("file", file).put("from", from).put("volume", volume).put("sha", sha).put("arriving", arriving).put("out", out).put("was", was).put("over", over).put("album", album).put("added", added).apply {
         media.run {
             put("video", video).put("name", name).put("bucketId", bucketId).put("bucket", bucket).put("path", path).put("mime", mime).put("taken", taken).put("modified", modified)
             put("size", size).put("width", width).put("height", height).put("duration", duration).put("favorite", favorite)
@@ -55,7 +57,7 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
     }
 
     companion object {
-        fun of(file: String, m: Media) = Entry(file, m.copy(id = number(file), volume = Media.LOCKED, expires = 0), m.id, m.volume, "", true)
+        fun of(file: String, m: Media) = Entry(file, m.copy(id = number(file), volume = Media.LOCKED, expires = 0), m.id, m.volume, "", true, added = System.currentTimeMillis())
         /** Below -1, so it never meets a number from the gallery. */
         private fun number(file: String) = -2 - (ByteBuffer.wrap(file.unhex()).long ushr 2)
 
@@ -63,7 +65,7 @@ data class Entry(val file: String, val media: Media, val from: Long, val volume:
             Entry(file, Media(
                 number(file), o.getBoolean("video"), o.getString("name"), o.getLong("bucketId"), o.getString("bucket"), o.getString("path"), Media.LOCKED, o.getString("mime"),
                 o.getLong("taken"), o.getLong("modified"), o.optLong("whole", o.getLong("size")), o.getInt("width"), o.getInt("height"), o.getLong("duration"), o.getBoolean("favorite"),
-            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null, if (o.has("over")) o.getString("over") else null, if (o.has("album")) o.getString("album") else null)
+            ), o.getLong("from"), o.getString("volume"), o.getString("sha"), o.getBoolean("arriving"), if (o.has("out")) o.getString("out") else null, if (o.has("was")) o.getString("was") else null, if (o.has("over")) o.getString("over") else null, if (o.has("album")) o.getString("album") else null, o.optLong("added"))
         }
     }
 }

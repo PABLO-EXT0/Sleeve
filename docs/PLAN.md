@@ -74,6 +74,8 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 
 A heart under an open photo and in the bar while selecting. Chips above the grid show All, Favorites, Photos, Videos or Screenshots, and albums of its own that can be made, renamed and deleted. A photo is in one album at most, and deleting an album keeps what is in it. Hearts and album names are only in the encrypted index, so they stay with a kept album. A heart goes along when a photo is moved out, an album doesn't. Not yet tried on a real phone.
 
+A Sort button at the top orders what is shown: newest, oldest, last locked, name, largest, smallest, longest or shortest videos. The choice is remembered, and swiping in the viewer and video search follow it. Days are only shown as cards for newest and oldest. Two more chips, Large (10 MB and up) and No album (once there are albums). Photos and videos locked before 0.15.0 have no noted time, so "last locked" takes them in the order of the index.
+
 ## Video search by name
 
 A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.

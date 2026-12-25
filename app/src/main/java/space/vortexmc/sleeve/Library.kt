@@ -104,6 +104,10 @@ object Prefs {
 
     fun sort(source: String) = Sort.entries.firstOrNull { it.name == p.getString("sort:$source", null) } ?: Sort.NEWEST
     fun sort(source: String, s: Sort) = p.edit().putString("sort:$source", s.name).apply()
+    /** The order inside the locked album, as [Locked.Order] names it. */
+    var lockedOrder: String?
+        get() = p.getString("sort:${Locked.KEY}", null)
+        set(v) = p.edit().putString("sort:${Locked.KEY}", v).apply()
 
     /** Sets of album ids: "pinned", "hidden", and "quiet" for albums kept out of Photos. */
     fun has(set: String, album: Long) = album.toString() in p.getStringSet(set, emptySet())!!
@@ -269,6 +273,7 @@ object Library {
     fun sections(key: String, columns: Int): Sections = when {
         key == "copies" -> Sections.COPIES
         key == "large" || key == "trash" -> Sections.NONE
+        key == Locked.KEY && !Locked.order.dated -> Sections.NONE
         Prefs.sort(key).let { it == Sort.NAME || it == Sort.LARGEST } -> Sections.NONE
         columns >= 6 -> Sections.MONTH
         else -> Sections.DAY
