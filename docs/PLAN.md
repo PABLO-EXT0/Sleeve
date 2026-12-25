@@ -21,7 +21,7 @@ The owner tries each phase on a real phone before the next one starts.
 
 - **Deck**: every day is a colored card in a stack. Tabs for Photos, Screenshots and Albums, plus favorites, videos, large files, duplicates, trash and hidden albums.
 - **Viewer and Focus**: the open photo alone on black, with the bars above and below it. A tap hides the bars and gives the photo the whole screen, and another tap brings them back.
-- **Video player**: play, 10 seconds back and ahead, position, mute, speed, turn the screen, and fill the screen.
+- **Video player**: play, 10 seconds back and ahead, position, mute (other apps' music plays on), speed, turn the screen, and fill the screen.
 - **Opens instantly**: the last view shows while the app looks for new photos.
 - **Crop**: free, original, 1:1, 3:4, 4:3, 16:9 and 9:16. **Turn**: rotate, mirror, tilt to straighten.
 - **Filters** with a strength slider, and saving your own filter.
