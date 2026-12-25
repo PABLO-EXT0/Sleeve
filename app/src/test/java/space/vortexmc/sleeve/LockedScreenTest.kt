@@ -426,6 +426,39 @@ class LockedScreenTest {
         assertEquals(3, names().size)
     }
 
+    @Test fun sortsAndFiltersLocked() {
+        setUpAlbum()
+        val m = listOf("b.jpg", "c.mp4", "a.mp4").mapIndexed { i, n -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i + 1L, it, n, video = n.endsWith("mp4")) } }
+        Locked.store!!.run { arrive(m.map { add(it) {} }); gallery.items.clear(); settle(false) }
+        Locked.refresh(); lay()
+        val grid = Shots.find(a.window.decorView) { it is MediaGrid } as MediaGrid
+        fun names() = grid.rows.items.map { it.name }
+        fun chip(label: String) = Shots.find(a.window.decorView) { it.isShown && (it as? TextView)?.text?.toString() == label }
+        try {
+            assertNull("No albums yet", chip("No album"))
+            val newest = names()
+            Shots.tap(a, "Sort"); lay(); sheet("sort", tap = "Name"); lay()
+            assertEquals(listOf("a.mp4", "b.jpg", "c.mp4"), names())
+            assertEquals(Sections.NONE, Library.sections(Locked.KEY, 3))
+            // The viewer swipes in the same order.
+            assertEquals(names(), Library.source(Locked.KEY).map { it.name })
+            Locked.order = Locked.Order.OLDEST
+            assertEquals(newest.reversed(), Locked.shown().map { it.name })
+            Locked.order = Locked.Order.ADDED
+            assertEquals(Locked.store!!.entries.sortedByDescending { it.added }.first().added, Locked.store!!.entries.first { it.media.name == Locked.shown()[0].name }.added)
+            assertTrue(Locked.store!!.entries.all { it.added > 0 })
+            for (o in listOf(Locked.Order.LONGEST, Locked.Order.SHORTEST)) { Locked.order = o; assertEquals("b.jpg", Locked.shown().last().name) }
+            Locked.order = Locked.Order.NAME
+
+            var summer: String? = null
+            Locked.edit({ s -> summer = s.newAlbum("Summer"); s.put(s.entries.filter { it.media.name == "b.jpg" }.map { it.file }.toSet(), summer) }); lay()
+            chip("No album")!!.performClick(); lay()
+            assertEquals(listOf("a.mp4", "c.mp4"), names()); shot("no-album")
+            Locked.edit({ it.dropAlbum(summer!!) }); lay()
+            assertEquals(3, names().size); assertEquals(Locked.Only.ALL, Locked.only)
+        } finally { Locked.order = Locked.Order.NEWEST }
+    }
+
     @Test fun findsLockedVideosByName() {
         setUpAlbum()
         val m = listOf("Beach trip.mp4", "Cake.mp4", "beach.jpg").mapIndexed { i, n -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i + 1L, it, n, video = n.endsWith("mp4")) } }

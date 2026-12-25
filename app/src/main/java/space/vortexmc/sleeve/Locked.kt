@@ -77,13 +77,42 @@ object Locked {
     /** What the album's screen is narrowed to. Forgotten when the album locks. */
     enum class Only(val label: String, val fits: (Media) -> Boolean) {
         ALL("All", { true }), FAVORITES("Favorites", { it.favorite }), PHOTOS("Photos", { !it.video }),
-        VIDEOS("Videos", { it.video }), SCREENSHOTS("Screenshots", { it.screenshot })
+        VIDEOS("Videos", { it.video }), SCREENSHOTS("Screenshots", { it.screenshot }),
+        LARGE("Large", { it.size >= 10_000_000 }),
+        /** Needs to know about albums, so [shown] answers it. */
+        NO_ALBUM("No album", { true })
     }
+
+    /** The orders the album can be shown in. [dated] ones are cut into days. */
+    enum class Order(val label: String, val dated: Boolean = false) {
+        NEWEST("Newest first", true), OLDEST("Oldest first", true), ADDED("Last locked first"), NAME("Name"),
+        LARGEST("Largest first"), SMALLEST("Smallest first"), LONGEST("Longest videos first"), SHORTEST("Shortest videos first")
+    }
+    /** Kept for next time: it says nothing about what is inside. */
+    var order: Order
+        get() = Order.entries.firstOrNull { it.name == Prefs.lockedOrder } ?: Order.NEWEST
+        set(v) { Prefs.lockedOrder = v.name }
     var only = Only.ALL
     var album: String? = null
     val albums get() = store?.albums ?: emptyList()
-    /** The items that fit what is chosen. */
-    fun shown(): List<Media> = items.filter { only.fits(it) && (album == null || known[it.id]?.album == album) }
+    /** The items that fit what is chosen, in the chosen order. */
+    fun shown(): List<Media> = sorted(items.filter { only.fits(it) && (album == null || known[it.id]?.album == album) && (only != Only.NO_ALBUM || known[it.id]?.album == null) })
+
+    /** [list] comes newest first, and stays so among equals. */
+    private fun sorted(list: List<Media>): List<Media> = when (order) {
+        Order.NEWEST -> list
+        Order.OLDEST -> list.asReversed()
+        // Those locked before the time was noted follow, the latest in the index first.
+        Order.ADDED -> (store?.entries.orEmpty().withIndex().associate { it.value.media.id to (it.value.added to it.index) }).let { at ->
+            list.sortedWith(compareByDescending<Media> { at[it.id]?.first ?: 0 }.thenByDescending { at[it.id]?.second ?: 0 })
+        }
+        Order.NAME -> Sort.NAME.apply(list)
+        Order.LARGEST -> Sort.LARGEST.apply(list)
+        Order.SMALLEST -> list.sortedBy { it.size }
+        // Photos have no length, so they come after the videos either way.
+        Order.LONGEST -> list.sortedWith(compareBy<Media> { !it.video }.thenByDescending { it.duration })
+        Order.SHORTEST -> list.sortedWith(compareBy<Media> { !it.video }.thenBy { it.duration })
+    }
 
     /** Changes hearts or albums, and then shows it. */
     fun edit(change: (LockedStore) -> Unit, then: (Boolean) -> Unit = {}) = worker.execute {

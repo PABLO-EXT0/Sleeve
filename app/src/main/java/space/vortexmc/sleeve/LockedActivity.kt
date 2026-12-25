@@ -77,7 +77,7 @@ class LockedActivity : GridScreen() {
         headline = Headline(this, "Locked")
         pages = listOf(Tab(this, grid, LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            topRow = heading(Space(context), knob(R.drawable.ic_find_video, "Search videos") { startSearch() }, knob(R.drawable.ic_menu, "Options") { options() }).apply {
+            topRow = heading(Space(context), knob(R.drawable.ic_find_video, "Search videos") { startSearch() }, knob(R.drawable.ic_sort, "Sort") { sortMenu() }, knob(R.drawable.ic_menu, "Options") { options() }).apply {
                 addView(knob(R.drawable.ic_back, "Back") { onBackPressedDispatcher.onBackPressed() }, 0)
                 setPadding(dp(14), dp(8), dp(14), 0)
                 getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
@@ -207,9 +207,10 @@ class LockedActivity : GridScreen() {
         if (now == chipsFor) return
         chipsFor = now
         filters.removeAllViews(); albumChips.removeAllViews()
-        for (o in Locked.Only.entries) filters.addView(chip(o.label, o == Locked.only && (o != Locked.Only.ALL || Locked.album == null)) {
+        // Without albums, "No album" would be the same as "All".
+        for (o in Locked.Only.entries.filter { it != Locked.Only.NO_ALBUM || albums.isNotEmpty() }) filters.addView(chip(o.label, o == Locked.only && (o != Locked.Only.ALL || Locked.album == null)) {
             // "All" is the way out of an album too. The others look inside it.
-            narrow(o, if (o == Locked.Only.ALL) null else Locked.album)
+            narrow(o, if (o == Locked.Only.ALL || o == Locked.Only.NO_ALBUM) null else Locked.album)
         })
         for (a in albums) {
             val on = a.id == Locked.album
@@ -230,6 +231,12 @@ class LockedActivity : GridScreen() {
         grid.stopPicking()
         Locked.only = only; Locked.album = album
         fill(); grid.to(0)
+    }
+
+    private fun sortMenu() {
+        val s = Sheet(this, "Sort")
+        Locked.Order.entries.forEach { o -> s.item(o.label, on = Locked.order == o) { Locked.order = o; grid.stopPicking(); fill(); grid.to(0) } }
+        s.show()
     }
 
     private fun albumOptions(a: LockedAlbum) = Sheet(this, a.name).apply {
@@ -384,6 +391,7 @@ class LockedActivity : GridScreen() {
         if (!Locked.open || coming != null) return
         val asked = finding
         if (Locked.albums.none { it.id == Locked.album }) Locked.album = null
+        if (Locked.only == Locked.Only.NO_ALBUM && Locked.albums.isEmpty()) Locked.only = Locked.Only.ALL
         val album = Locked.albums.firstOrNull { it.id == Locked.album }
         val list = Locked.shown()
         val all = Locked.only == Locked.Only.ALL && album == null
