@@ -56,7 +56,7 @@ class Slide(
         val from = x(if (min < 0) 0f else min)
         bar.color = s.colors.mark; c.drawLine(from, line, x(value), line, bar)
         if (min < 0) { bar.color = s.colors.soft; c.drawCircle(from, line, dp(3).toFloat(), bar) }
-        bar.color = s.colors.cream; c.drawCircle(x(value), line, dp(if (sliding) 12 else 10).toFloat(), bar)
+        bar.color = s.colors.light; c.drawCircle(x(value), line, dp(if (sliding) 12 else 10).toFloat(), bar)
     }
 
     @SuppressLint("ClickableViewAccessibility")

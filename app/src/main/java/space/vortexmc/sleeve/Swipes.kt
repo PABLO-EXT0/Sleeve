@@ -352,7 +352,7 @@ class Swipes(private val s: Screen) : View(s) {
     /** The word that grows with the drag, on the side of the card that stays in view longest. */
     private fun stamp(c: Canvas, bin: Boolean, part: Float) {
         val word = if (bin) "Delete" else "Keep"
-        large.textSize = 64 * d; large.color = s.colors.cream
+        large.textSize = 64 * d; large.color = s.colors.light
         val w = large.measureText(word) + 44 * d
         val h = 76 * d
         val mid = if (bin) card.right - w / 2 - 22 * d else card.left + w / 2 + 22 * d
@@ -362,7 +362,7 @@ class Swipes(private val s: Screen) : View(s) {
         val k = (0.45f + 0.55f * part) * if (part == 1f) 1.06f else 1f
         c.scale(k, k)
         val a = (255 * (part * 1.6f).coerceAtMost(1f)).toInt()
-        fill.color = s.colors.cream; fill.alpha = a
+        fill.color = s.colors.light; fill.alpha = a
         c.drawRoundRect(-w / 2 - 4 * d, -h / 2 - 4 * d, w / 2 + 4 * d, h / 2 + 4 * d, 26 * d, 26 * d, fill)
         fill.color = if (bin) s.colors.bin else s.colors.keep; fill.alpha = a
         c.drawRoundRect(-w / 2, -h / 2, w / 2, h / 2, 22 * d, 22 * d, fill)

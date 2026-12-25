@@ -103,7 +103,7 @@ class TextTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_text, "Text") {
     override fun back(): Boolean = (words != null).also { if (it) select(-1) }
 
     private fun Mark.Words.dressed() = copy(font = TextTool.font, color = TextTool.color, outline = style == 2,
-        back = if (style == 0) 0 else if (ColorUtils.calculateLuminance(TextTool.color) > 0.3) ed.colors.ink else Color.WHITE)
+        back = if (style == 0) 0 else if (ColorUtils.calculateLuminance(TextTool.color) > 0.3) ed.colors.deep else Color.WHITE)
 
     private fun dress() { words?.let { ed.commit(with(it.dressed())) } }
 
@@ -360,13 +360,13 @@ class TextTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_text, "Text") {
         path.close()
         // Dark under light, to be seen on any photo.
         paint.color = ed.colors.ink; paint.alpha = 120; paint.strokeWidth = 3 * px; c.drawPath(path, paint)
-        paint.color = ed.colors.cream; paint.strokeWidth = 1.5f * px; c.drawPath(path, paint)
+        paint.color = ed.colors.light; paint.strokeWidth = 1.5f * px; c.drawPath(path, paint)
         if (hold == Hold.MOVE || hold == Hold.PINCH) return
         paint.style = Paint.Style.FILL
         for (i in 0..2) if (hold != Hold.TURN || i == 2) {
             val x = handleX(i); val y = handleY(i); val half = (8 * px).toInt()
             paint.color = ed.colors.ink; c.drawCircle(x, y, 14 * px, paint)
-            paint.color = if (i == 2) ed.colors.mark else ed.colors.cream; c.drawCircle(x, y, 13 * px, paint)
+            paint.color = if (i == 2) ed.colors.mark else ed.colors.light; c.drawCircle(x, y, 13 * px, paint)
             icons[i].setBounds(x.toInt() - half, y.toInt() - half, x.toInt() + half, y.toInt() + half)
             icons[i].draw(c)
         }

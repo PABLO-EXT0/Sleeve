@@ -67,7 +67,8 @@ class LockedScreenTest {
         LockedKeys.LEAST = 1000; LockedKeys.COST = 1 shl 4; LockedKeys.owner = null
         File(app.filesDir, "locked").deleteRecursively()
         away.deleteRecursively()
-        Locked.away = away; Locked.allowed = { allowed }
+        File(app.cacheDir, "media").deleteRecursively()
+        Locked.away = away; Locked.allowed = { allowed }; Locked.media = { File(app.cacheDir, "media") }
         Locked.phone = TestPhone(); Locked.gallery = gallery; Locked.prepare()
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION)
         for ((k, v) in listOf("all" to emptyList<Any>(), "loaded" to true)) Library::class.java.getDeclaredField(k).apply { isAccessible = true }.set(Library, v)
@@ -299,6 +300,16 @@ class LockedScreenTest {
         val kept = File(app.filesDir, "locked/items").list()!!.size
         assertEquals(3, gallery.items.size + kept)
         assertTrue(File(app.filesDir, "locked/previews").list()!!.size <= kept)
+    }
+
+    @Test fun aLightVideoIsMarkedAndCanBeFullyProtected() {
+        setUpAlbum()
+        val source = File(app.cacheDir, "VID_1.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(LockedStore.BIG + 1000) } }
+        val m = gallery.put(1, ByteArray(10), "VID_1.mp4", true).copy(size = source.length())
+        gallery.files[m.uri.toString()] = source
+        Locked.worker.submit { assertNotNull(Locked.store!!.move(m) {}) }.get()
+        Locked.refresh(); lay(); calm()
+        assertTrue(says("light protection")); shot("light")
     }
 
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {

@@ -97,11 +97,11 @@ class LightTool(ed: EditorActivity) : Tool(ed, R.drawable.ic_light, "Light") {
         override fun onDraw(c: Canvas) {
             val x = width / 2f; val y = dp(30).toFloat(); val r = dp(24).toFloat(); val o = r + dp(4)
             val lit = kind === fix && value > 0
-            fill.color = if (lit) ed.colors.mark else if (isSelected) ed.colors.cream else ed.colors.raised
+            fill.color = if (lit) ed.colors.mark else if (isSelected) ed.colors.picked else ed.colors.raised
             c.drawCircle(x, y, r, fill)
             if (value != 0f) c.drawArc(x - o, y - o, x + o, y + o, -90f, value * 360, false, ring)
             val s = dp(12)
-            icon.setTint(if (lit || isSelected) ed.colors.ink else ed.colors.text)
+            icon.setTint(if (lit) ed.colors.deep else ed.colors.text)
             icon.setBounds((x - s).toInt(), (y - s).toInt(), (x + s).toInt(), (y + s).toInt()); icon.draw(c)
             words.color = if (isSelected) ed.colors.text else ed.colors.soft
             c.drawText(kind.name, x, dp(76).toFloat(), words)
