@@ -64,6 +64,12 @@ The cards slide into place when a tab or album opens, buttons spring under the f
    - **Save a frame** as a photo.
    - **Compress**: shows the quality now and one slightly smaller choice. No list of quality profiles. A "Compress more in VidSize" button, and "Shrink in VidSize" in the More sheet for one or several videos, send them to the owner's VidSize app (`ACTION_SEND`), which saves new files and leaves the originals. Locked videos are never sent. If VidSize isn't installed, Sleeve says so and offers https://vortexmc.space/vidsize/.
 
+## Working with the owner's other apps
+
+- **Send with Boxcar** in the More sheet (and on a bar, if chosen) for photos and videos. It leaves out the location when that setting is on. If Boxcar is missing or too old, Sleeve says so.
+- **Receiving**: other apps can share photos and videos to Sleeve. A sheet offers Locked or the gallery (album Received). The action `space.vortexmc.sleeve.action.ADD_LOCKED` goes straight to the PIN. What is already in the gallery is moved into Locked; a file from outside it goes in without ever showing in the gallery, and the sender keeps its own copy. Other files than photos and videos are not taken.
+- Locked photos leave only through Share inside Locked, which asks first.
+
 ## Updates
 
 The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.
@@ -74,7 +80,6 @@ The owner asked that locked photos, still encrypted, are there again after remov
 
 ## Later
 
-- **Send by hotspot**: sends one photo or everything selected through the owner's file transfer app, once that app is ready.
 - **Pro edits**: opens a video in the owner's future video editor, once that exists.
 
 Buttons for apps that aren't ready stay hidden.
@@ -97,6 +102,7 @@ All tests pass. On an emulated phone these worked: opening, the viewer, cropping
 - Keeping the locked album after reinstalling, on a real phone: the "All files access" switch, moving a large album, removing Sleeve and finding the album again, and how long a PIN check takes there.
 - Moving in on a real phone: that Android's one question at the start lets each original be removed (if not, it asks about deleting at the end, as before), and how long large videos take.
 - Instant locking of big videos on a real phone: that the video is moved, disappears from every gallery, plays in Locked and comes back with its date.
+- Sending to Boxcar and receiving from Boxcar and VidSize on a real phone, above all a large video straight into Locked.
 - Sending an unlock request through a real chat app, and pasting the code.
 - Pinching and dragging in a collage.
 - Joining real screenshots from the apps the owner uses, above all chats with a picture behind them.

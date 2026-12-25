@@ -3,6 +3,7 @@ package space.vortexmc.sleeve
 import android.Manifest
 import android.app.Application
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -199,9 +200,14 @@ object Library {
     private fun group(items: List<Media>) = items.groupBy { it.bucketId }.map { Album(it.key, it.value) }
     private val order = compareByDescending<Media> { it.taken }.thenByDescending { it.id }
 
-    private fun query(limit: Int = 0, trashed: Boolean = false): List<Media> {
+    /** The photo or video behind a media store address, or null if this app can't see one there. Not for the main thread. */
+    fun find(uri: Uri): Media? = try {
+        query(volume = uri.pathSegments[0], id = ContentUris.parseId(uri)).firstOrNull()
+    } catch (e: Exception) { null }
+
+    private fun query(limit: Int = 0, trashed: Boolean = false, volume: String = "external", id: Long? = null): List<Media> {
         val args = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE},${FileColumns.MEDIA_TYPE_VIDEO})")
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE},${FileColumns.MEDIA_TYPE_VIDEO})" + if (id == null) "" else " AND _id = $id")
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "datetaken DESC, date_modified DESC")
             if (limit > 0) putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
             if (trashed) putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
@@ -212,7 +218,7 @@ object Library {
         )
         val out = ArrayList<Media>()
         val shared = HashMap<String, String>()
-        resolver.query(MediaStore.Files.getContentUri("external"), cols, args, null)?.use { c ->
+        resolver.query(MediaStore.Files.getContentUri(volume), cols, args, null)?.use { c ->
             fun text(i: Int) = (c.getString(i) ?: "").let { shared.getOrPut(it) { it } }
             while (c.moveToNext()) {
                 val modified = c.getLong(9) * 1000

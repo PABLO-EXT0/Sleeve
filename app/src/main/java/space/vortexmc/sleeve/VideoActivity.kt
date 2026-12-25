@@ -533,26 +533,3 @@ class VideoActivity : MakeScreen(), Reel.Listener, Over.Listener {
         fun open(s: Screen, m: Media) = s.startActivity(Intent(s, VideoActivity::class.java).putExtra("id", m.id))
     }
 }
-
-/** The owner's own app for making videos smaller. It gets the videos to read, and saves what it makes as new files. */
-object VidSize {
-    const val APP = "com.vidsize.app"
-    const val PAGE = "https://vortexmc.space/vidsize/"
-
-    fun open(s: Screen, items: List<Media>) {
-        // Locked videos never get here, and must never leave if they do.
-        val videos = items.filter { it.video && !it.locked }
-        if (videos.isEmpty()) return
-        val send = Sharing.intent(s, videos.map { it.uri }, videos.map { it.mime }).setPackage(APP)
-        val app = s.packageManager.getLaunchIntentForPackage(APP)
-        when {
-            send.resolveActivity(s.packageManager) != null -> try { s.startActivity(send) } catch (e: RuntimeException) {
-                s.notice(if (videos.size > 1) "That's too many to send at once. Try fewer." else "Couldn't send this to VidSize")
-            }
-            // A VidSize from before it could be sent videos.
-            app != null -> s.ask("Update VidSize first", "This VidSize can't take videos from Sleeve yet. Open it to update it, then try again.", "Open VidSize") { go(s, app) }
-            else -> s.ask("VidSize isn't installed", "VidSize is the app that makes videos smaller. Install it, then try again.", "Get VidSize") { go(s, Intent(Intent.ACTION_VIEW, Uri.parse(PAGE))) }
-        }
-    }
-    private fun go(s: Screen, i: Intent) { try { s.startActivity(i) } catch (e: Exception) { s.notice("No app can open this") } }
-}

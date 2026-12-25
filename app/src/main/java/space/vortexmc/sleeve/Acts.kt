@@ -28,6 +28,7 @@ object Acts {
         OneTap,
         Act("smaller", "Share smaller", R.drawable.ic_resize, photos, short = "Smaller") { s, l, _ -> smaller(s, l) },
         Act("vidsize", "Shrink in VidSize", R.drawable.ic_fit, { l -> l.all { it.video && !it.locked } }, short = "VidSize") { s, l, done -> VidSize.open(s, l); done() },
+        Act("boxcar", "Send with Boxcar", R.drawable.ic_send, { l -> l.none { it.locked } }, short = "Boxcar") { s, l, done -> Boxcar.open(s, l); done() },
         Act("favorite", "Favorite", R.drawable.ic_heart) { s, l, done -> s.actions.favorite(l, done = done) },
         Act("edit", "Edit", R.drawable.ic_edit, one()) { s, l, _ -> s.edit(l[0]) },
         Act("delete", "Delete", R.drawable.ic_trash) { s, l, done -> s.actions.trash(l, done) },

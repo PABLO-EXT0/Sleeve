@@ -1,6 +1,7 @@
 package space.vortexmc.sleeve
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -147,7 +148,7 @@ object Sharing {
     /** Sends [items] through [out], which is Android's share menu unless something else is given. Copies are only made if they have to be. */
     fun send(
         s: Screen, items: List<Media>, size: Shrink? = null, hide: Boolean = Prefs.hidePlace, parcel: Parcel = Parcel(s.applicationContext, items),
-        out: (Intent) -> Unit = { s.startActivity(Intent.createChooser(it, null)) },
+        out: (Intent) -> Unit = { s.startActivity(chooser(s, it)) },
     ) {
         if (size == null && !hide) return hand(s, items.map { Ready(it.uri, it.mime) }, out)
         tidy(s.applicationContext)
@@ -158,7 +159,7 @@ object Sharing {
     }
 
     /** Gives what is ready to [out], after asking if some of it still has a location that should have gone. */
-    fun hand(s: Screen, l: List<Ready>, out: (Intent) -> Unit = { s.startActivity(Intent.createChooser(it, null)) }) {
+    fun hand(s: Screen, l: List<Ready>, out: (Intent) -> Unit = { s.startActivity(chooser(s, it)) }) {
         fun go() {
             try { out(intent(s, l.map { it.uri }, l.map { it.mime })) }
             catch (e: RuntimeException) { s.notice(if (l.size > 1) "That's too many to share at once. Try fewer." else "Couldn't share this") }
@@ -170,6 +171,9 @@ object Sharing {
             "Send anyway",
         ) { go() }
     }
+
+    /** Android's share menu, without Sleeve itself in it. */
+    fun chooser(c: Context, send: Intent): Intent = Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, ReceiveActivity::class.java)))
 
     fun intent(c: Context, uris: List<Uri>, mimes: List<String>): Intent {
         val one = uris.size == 1

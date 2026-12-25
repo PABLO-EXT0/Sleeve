@@ -17,9 +17,15 @@ import androidx.lifecycle.LifecycleOwner
 // What can be done with locked photos, from the album and from the viewer.
 
 /** Asks for the PIN, or sets the album up first, and then moves these in. */
-fun Screen.lock(items: List<Media>, done: () -> Unit) {
+fun Screen.lock(items: List<Media>, done: () -> Unit) = lockIn(items, done = done)
+
+/**
+ * The same for what another app sends. [fresh] are files that are not in the gallery.
+ * With [ended], it is told how it went instead of a notice, and hears of a question that was waved away as well.
+ */
+fun Screen.lockIn(items: List<Media>, fresh: List<Incoming> = emptyList(), ended: ((String?) -> Unit)? = null, done: () -> Unit = {}) {
     fun go() {
-        LockedActivity.intake = LockedActivity.Intake(this, items, done)
+        LockedActivity.intake = LockedActivity.Intake(this, items, fresh, ended, done)
         LockedActivity.open(this, true)
     }
     // Big videos can be moved instead of copied, which Android only lets an app do with "All files access".
@@ -28,11 +34,12 @@ fun Screen.lock(items: List<Media>, done: () -> Unit) {
     Sheet(this, "Lock videos instantly?").apply {
         list.addView(text("With \"All files access\", a video is moved instead of copied: it takes seconds and no extra space. Only its start and end are encrypted, so someone who copies the file off this phone could repair and watch most of it.", 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
         item("Turn it on", R.drawable.ic_lock) {
-            afterSettings { if (Locked.allowed()) go() }
+            afterSettings { if (Locked.allowed()) go() else ended?.invoke(null) }
             val to = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
             try { startActivity(to) } catch (e: Exception) { notice("Open Android's settings, find \"All files access\" and turn it on for Sleeve") }
         }
         item("Encrypt all of it", R.drawable.ic_hide, "Slower, and needs as much free space as the biggest video") { go() }
+        if (ended != null) dialog.setOnCancelListener { ended(null) }
     }.show()
 }
 

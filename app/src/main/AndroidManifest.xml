@@ -25,6 +25,7 @@
         <intent><action android:name="android.intent.action.SEND_MULTIPLE" /><data android:mimeType="video/*" /></intent>
         <intent><action android:name="android.intent.action.SEND_MULTIPLE" /><data android:mimeType="*/*" /></intent>
         <package android:name="com.vidsize.app" />
+        <package android:name="com.boxcar.app" />
     </queries>
 
     <application
@@ -52,6 +53,36 @@
 
         <!-- Android's answers about an update. -->
         <receiver android:name=".InstallReceiver" android:exported="false" />
+
+        <!-- Photos and videos from other apps. Nothing happens without a choice or the PIN. -->
+        <activity
+            android:name=".ReceiveActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/App.Viewer">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- From the owner's apps: straight to the PIN, and into Locked. -->
+            <intent-filter>
+                <action android:name="space.vortexmc.sleeve.action.ADD_LOCKED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
 
         <activity android:name=".GridActivity" />
         <activity android:name=".CoverActivity" />
