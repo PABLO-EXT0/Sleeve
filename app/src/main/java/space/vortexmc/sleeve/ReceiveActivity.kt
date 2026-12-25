@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+import kotlin.concurrent.thread
 
 /** Photos and videos sent by another app. A sheet over that app asks where they go. */
 class ReceiveActivity : Screen() {
@@ -27,7 +28,8 @@ class ReceiveActivity : Screen() {
         // Made again by Android: what was chosen is under way or done, and asking again could do it twice.
         if (savedInstanceState != null) return finish()
         if (mayRead()) Library.start()
-        Library.io.execute {
+        // A thread of its own: another app that is slow to answer must not hold up the gallery.
+        thread {
             val there = ArrayList<Media>()
             val fresh = ArrayList<Incoming>()
             for (u in uris) {

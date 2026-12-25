@@ -36,7 +36,7 @@ fun Screen.lockIn(items: List<Media>, fresh: List<Incoming> = emptyList(), ended
         item("Turn it on", R.drawable.ic_lock) {
             afterSettings { if (Locked.allowed()) go() else ended?.invoke(null) }
             val to = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-            try { startActivity(to) } catch (e: Exception) { notice("Open Android's settings, find \"All files access\" and turn it on for Sleeve") }
+            try { startActivity(to) } catch (e: Exception) { notice("Open Android's settings, find \"All files access\" and turn it on for Sleeve"); ended?.invoke(null) }
         }
         item("Encrypt all of it", R.drawable.ic_hide, "Slower, and needs as much free space as the biggest video") { go() }
         if (ended != null) dialog.setOnCancelListener { ended(null) }

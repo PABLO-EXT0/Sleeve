@@ -57,7 +57,7 @@
         <!-- Photos and videos from other apps. Nothing happens without a choice or the PIN. -->
         <activity
             android:name=".ReceiveActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale|density|locale|layoutDirection"
             android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@style/App.Viewer">

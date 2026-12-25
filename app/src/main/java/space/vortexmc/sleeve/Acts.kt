@@ -1,6 +1,7 @@
 package space.vortexmc.sleeve
 
 import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.view.View
 
 /**
@@ -16,6 +17,8 @@ open class Act(
     val short get() = brief ?: label
     /** Last touches on the button of this action in a bar. */
     open fun dress(s: Screen, button: View) {}
+    /** A picture in its own colours that stands for this action, instead of [icon]. */
+    open fun face(s: Screen): Drawable? = null
 }
 
 object Acts {
@@ -28,7 +31,7 @@ object Acts {
         OneTap,
         Act("smaller", "Share smaller", R.drawable.ic_resize, photos, short = "Smaller") { s, l, _ -> smaller(s, l) },
         Act("vidsize", "Shrink in VidSize", R.drawable.ic_fit, { l -> l.all { it.video && !it.locked } }, short = "VidSize") { s, l, done -> VidSize.open(s, l); done() },
-        Act("boxcar", "Send with Boxcar", R.drawable.ic_send, { l -> l.none { it.locked } }, short = "Boxcar") { s, l, done -> Boxcar.open(s, l); done() },
+        SendWithBoxcar,
         Act("favorite", "Favorite", R.drawable.ic_heart) { s, l, done -> s.actions.favorite(l, done = done) },
         Act("edit", "Edit", R.drawable.ic_edit, one()) { s, l, _ -> s.edit(l[0]) },
         Act("delete", "Delete", R.drawable.ic_trash) { s, l, done -> s.actions.trash(l, done) },
@@ -74,7 +77,10 @@ object Acts {
     /** Everything that fits [items] and isn't in [shown] already. */
     fun more(s: Screen, title: String, items: List<Media>, shown: Collection<String>, done: () -> Unit = {}) {
         val sheet = Sheet(s, title)
-        for (a in all) if (a.key !in shown && a.on(items)) sheet.item(a.label, a.icon, a.detail) { a.run(s, items, done) }
+        for (a in all) if (a.key !in shown && a.on(items)) {
+            sheet.item(a.label, a.icon, a.detail) { a.run(s, items, done) }
+            a.face(s)?.let(sheet::picture)
+        }
         if (s is ViewerActivity) sheet.item("Change buttons", R.drawable.ic_buttons) { s.startActivity(Intent(s, ButtonsActivity::class.java)) }
         sheet.show()
     }

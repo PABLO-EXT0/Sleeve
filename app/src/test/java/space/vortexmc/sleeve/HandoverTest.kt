@@ -152,5 +152,9 @@ class HandoverTest {
         assertNotNull(out)
         assertEquals(Boxcar.APP, out.`package`); assertEquals(Intent.ACTION_SEND, out.action)
         assertTrue(out.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        // In Android's share menu it comes first, and only once.
+        val menu = Sharing.chooser(a, Sharing.intent(a, listOf(m.uri), listOf(m.mime)))
+        assertEquals(Boxcar.APP, (menu.getParcelableArrayExtra(Intent.EXTRA_INITIAL_INTENTS)!!.single() as Intent).component!!.packageName)
+        assertTrue(menu.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.any { (it as android.content.ComponentName).packageName == Boxcar.APP })
     }
 }

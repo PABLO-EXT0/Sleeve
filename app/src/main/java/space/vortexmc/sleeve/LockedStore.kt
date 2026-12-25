@@ -390,7 +390,7 @@ class LockedStore(
             step("announced")
             val wrote = open(e).use { gallery.write(place.uri, it.stream(), tick) }
             // For a moved video the stored hash is only about its ends, which are checked while being read.
-            if (!e.cut && wrote != e.sha) throw IOException("The locked file is damaged")
+            if (!e.cut && e.sha.isNotEmpty() && wrote != e.sha) throw IOException("The locked file is damaged")
             step("written")
             if (gallery.read(place.uri).stream.use { it.drain(tick) } != wrote) throw IOException("The copy differs")
             step("compared")

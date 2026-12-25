@@ -66,7 +66,7 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 
 ## Working with the owner's other apps
 
-- **Send with Boxcar** in the More sheet (and on a bar, if chosen) for photos and videos. It leaves out the location when that setting is on. If Boxcar is missing or too old, Sleeve says so.
+- **Send with Boxcar** in the More sheet (and on a bar, if chosen) for photos and videos, with Boxcar's own icon when it is installed. Android's share menu shows Boxcar first too. It leaves out the location when that setting is on. If Boxcar is missing or too old, Sleeve says so.
 - **Receiving**: other apps can share photos and videos to Sleeve. A sheet offers Locked or the gallery (album Received). The action `space.vortexmc.sleeve.action.ADD_LOCKED` goes straight to the PIN. What is already in the gallery is moved into Locked; a file from outside it goes in without ever showing in the gallery, and the sender keeps its own copy. Other files than photos and videos are not taken.
 - Locked photos leave only through Share inside Locked, which asks first.
 

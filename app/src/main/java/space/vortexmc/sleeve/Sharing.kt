@@ -172,8 +172,15 @@ object Sharing {
         ) { go() }
     }
 
-    /** Android's share menu, without Sleeve itself in it. */
-    fun chooser(c: Context, send: Intent): Intent = Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, ReceiveActivity::class.java)))
+    /** Android's share menu, without Sleeve itself in it, and with Boxcar first if it is here and takes these. */
+    fun chooser(c: Context, send: Intent): Intent {
+        val boxcar = Boxcar.it.door(c, send)
+        return Intent.createChooser(send, null).apply {
+            // Once is enough for Boxcar, so it is left out further down.
+            putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, listOfNotNull(ComponentName(c, ReceiveActivity::class.java), boxcar?.component).toTypedArray())
+            if (boxcar != null) putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(boxcar))
+        }
+    }
 
     fun intent(c: Context, uris: List<Uri>, mimes: List<String>): Intent {
         val one = uris.size == 1

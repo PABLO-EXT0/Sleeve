@@ -1,7 +1,13 @@
 package space.vortexmc.sleeve
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 
 // The owner's other apps. Files go to them as plain Android shares, aimed at their package.
 
@@ -15,6 +21,12 @@ class Neighbor(val app: String, private val name: String, val page: String, priv
         else s.ask("$name isn't installed", "$name is the app that $about. Install it, then try again.", "Get $name") { go(s, Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
         return false
     }
+
+    /** Its icon, if it is on this phone. */
+    fun face(c: Context): Drawable? = try { c.packageManager.getApplicationIcon(app) } catch (e: PackageManager.NameNotFoundException) { null }
+
+    /** Where it takes [send], if it does. */
+    fun door(c: Context, send: Intent): Intent? = Intent(send).setPackage(app).resolveActivity(c.packageManager)?.let { Intent(send).setClassName(app, it.className) }
 
     private fun go(s: Screen, i: Intent) { try { s.startActivity(i) } catch (e: Exception) { s.notice("No app can open this") } }
 }
@@ -37,11 +49,20 @@ object VidSize {
     }
 }
 
+/** Its button shows Boxcar's own icon once Boxcar is on the phone. */
+object SendWithBoxcar : Act("boxcar", "Send with Boxcar", R.drawable.ic_send, { l -> l.none { it.locked } }, short = "Boxcar", run = { s, l, done -> Boxcar.open(s, l); done() }) {
+    override fun face(s: Screen) = Boxcar.it.face(s)
+    override fun dress(s: Screen, button: View) {
+        val own = face(s) ?: return
+        ((button as ViewGroup).getChildAt(0) as ImageView).apply { imageTintList = null; setImageDrawable(own) }
+    }
+}
+
 /** Sends files to the owner's other devices. */
 object Boxcar {
     const val APP = "com.boxcar.app"
     const val PAGE = "https://vortexmc.space/boxcar/"
-    private val it = Neighbor(APP, "Boxcar", PAGE, "sends files to your other devices")
+    val it = Neighbor(APP, "Boxcar", PAGE, "sends files to your other devices")
 
     fun open(s: Screen, items: List<Media>) {
         // Locked ones leave only through Share inside Locked, which asks first.

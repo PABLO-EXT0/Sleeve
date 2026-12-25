@@ -326,7 +326,7 @@ class LockedActivity : GridScreen() {
             ), "Start a new album") { Locked.place.forget(); introduce() }
             else -> {}
         }
-        prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.size == 1) "this" else "these"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
+        prove(message ?: if (coming != null) "Enter your ${name()} to move ${if (coming!!.size == 1) "this" else "these ${coming!!.size}"} here." else "Enter your ${name()}.", Locked.keys.touch, Locked::unlock) { opened() }
         offer = Locked.keys.touch
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) offerTouch()
     }
@@ -623,6 +623,8 @@ class LockedActivity : GridScreen() {
             moved == wanted && coming?.fresh?.isNotEmpty() == true -> "Moved to Locked. The app that sent ${if (wanted == 1) "it" else "them"} may still have its own copy."
             moved == wanted -> "Moved to Locked"
             note != null -> note
+            // They came from another app, so they may never have been in the gallery.
+            coming?.fresh?.isNotEmpty() == true -> if (moved > 0) "Moved $moved of $wanted to Locked. Send the others again." else STAYED_PUT
             moved > 0 -> "Some were moved to Locked. The others are still in the gallery."
             else -> STAYED
         }
