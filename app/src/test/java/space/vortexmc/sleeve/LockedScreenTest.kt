@@ -137,6 +137,21 @@ class LockedScreenTest {
         a.finish(); assertFalse(Locked.open)
     }
 
+    @Test fun closingTheAlbumAsksForNothing() {
+        setUpAlbum()
+        a.finish(); calm()
+        assertFalse(Locked.open)
+        assertFalse(says("Enter your PIN"))
+    }
+
+    /** The system's back gesture can close the screen without finish() being called first. */
+    @Test fun leavingTheAppStillAsksOnTheWayBack() {
+        setUpAlbum()
+        away(); back()
+        assertFalse(Locked.open)
+        assertTrue(says("Enter your PIN"))
+    }
+
     @Test fun itStaysAfterReinstalling() {
         setUpAlbum()
         val bytes = jpeg(1200, 900)
