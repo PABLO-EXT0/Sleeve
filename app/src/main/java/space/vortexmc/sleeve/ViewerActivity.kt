@@ -110,7 +110,7 @@ class ViewerActivity : Screen() {
             start = 0
         } else {
             val id = savedInstanceState?.getLong("id") ?: intent.getLongExtra("id", -1)
-            list = items ?: Library.source(source!!)
+            list = items ?: found()
             items = null
             start = list.indexOfFirst { it.id == id }
             if (start < 0 && Library.loaded) return finish()
@@ -167,7 +167,7 @@ class ViewerActivity : Screen() {
 
     fun update() {
         if (leaving || dropping || filing.on || source == null) return
-        val next = Library.source(source!!)
+        val next = found()
         if (next == list) return now().let { if (it != null) fillNote(it) }
         val at = pager.currentItem
         val keep = if (next.any { it.id == made }) made else now()?.id ?: wanted
@@ -187,7 +187,10 @@ class ViewerActivity : Screen() {
         } else replace(if (to < 0) at else to, next)
     }
 
-    private fun replace(to: Int, next: List<Media> = Library.source(source!!)) {
+    /** The photos to swipe through. After a search in the locked album, only what was found. */
+    private fun found(): List<Media> = Library.source(source!!).let { all -> intent.getStringExtra("find")?.let { Search.videos(it, all) } ?: all }
+
+    private fun replace(to: Int, next: List<Media> = found()) {
         if (next.isEmpty()) return finish()
         list = next
         adapter.notifyDataSetChanged()
