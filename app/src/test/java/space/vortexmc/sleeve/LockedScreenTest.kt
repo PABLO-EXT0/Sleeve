@@ -210,7 +210,7 @@ class LockedScreenTest {
         val sent = shadowOf(a).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!
         away(); back()
         Shots.tap(a, "Forgot your PIN?"); sheet(tap = "Enter the code"); shot("code")
-        fun code(t: String) { (Shots.find(a.window.decorView) { it is EditText } as EditText).setText(t); shot("code-typed"); Shots.tap(a, "OK"); calm() }
+        fun code(t: String) { (Shots.find(a.window.decorView) { it is EditText && it.isShown } as EditText).setText(t); shot("code-typed"); Shots.tap(a, "OK"); calm() }
         code(TestOwner().answer(sent)); shot("code-wrong"); assertTrue(says("doesn't fit")); assertFalse(Locked.open)
         // Backing out leads to the PIN, and its wait is still there.
         Shots.tap(a, "Back"); calm(); assertTrue(says("Try again in"))
@@ -328,6 +328,31 @@ class LockedScreenTest {
         // Nobody gets in from the side.
         val side = Robolectric.buildActivity(ViewerActivity::class.java, Intent().putExtra("source", Locked.KEY)).create().get()
         assertTrue(side.isFinishing)
+    }
+
+    @Test fun findsLockedVideosByName() {
+        setUpAlbum()
+        val m = listOf("Beach trip.mp4", "Cake.mp4", "beach.jpg").mapIndexed { i, n -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i + 1L, it, n, video = n.endsWith("mp4")) } }
+        Locked.store!!.run { arrive(m.map { add(it) {} }); gallery.items.clear(); settle(false) }
+        Locked.refresh(); lay()
+        val grid = Shots.find(a.window.decorView) { it is MediaGrid } as MediaGrid
+        fun field() = Shots.find(a.window.decorView) { it is EditText && it.isShown } as EditText?
+        fun names() = grid.rows.items.map { it.name }.toSet()
+        // Nothing of it can be found from outside.
+        assertTrue(Library.source(Library.FIND_VIDEOS).isEmpty())
+        Shots.tap(a, "Search videos"); calm()
+        assertEquals(setOf("Beach trip.mp4", "Cake.mp4"), names())
+        field()!!.setText("bea"); lay(); shot("search")
+        assertEquals(setOf("Beach trip.mp4"), names())
+        field()!!.setText("zzz"); lay()
+        assertTrue(names().isEmpty())
+        (a as LockedActivity).onBackPressedDispatcher.onBackPressed(); calm()
+        assertNull(field()); assertEquals(3, names().size); assertTrue(Locked.open)
+        // Leaving forgets what was typed.
+        Shots.tap(a, "Search videos"); field()!!.setText("cake"); calm()
+        away(); back()
+        type("123456")
+        assertNull(field()); assertEquals(3, names().size)
     }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi") fun onItsSide() {

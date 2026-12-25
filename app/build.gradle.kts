@@ -9,8 +9,8 @@ android {
         applicationId = "space.vortexmc.sleeve"
         minSdk = 30
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.10.1"
+        versionCode = 16
+        versionName = "0.11.0"
     }
     signingConfigs {
         // A throwaway key for test builds. Use a private one before a public release.

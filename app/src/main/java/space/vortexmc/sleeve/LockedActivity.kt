@@ -20,7 +20,10 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.Space
 import androidx.activity.OnBackPressedCallback
@@ -40,6 +43,13 @@ class LockedActivity : GridScreen() {
     override lateinit var pages: List<Tab>
     override val source get() = Locked.KEY
     private var coming: Intake? = null
+    /** What is typed in the video search, or null while there is no search. */
+    override var finding: String? = null
+        private set(v) { field = v; searching.isEnabled = v != null }
+    private val searching = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = endSearch() }
+    private lateinit var topRow: View
+    private lateinit var searchRow: View
+    private lateinit var searchField: EditText
     private val refresh: () -> Unit = { fill() }
     /** One step back inside the gate. */
     private var step: (() -> Unit)? = null
@@ -60,14 +70,19 @@ class LockedActivity : GridScreen() {
         headline = Headline(this, "Locked")
         pages = listOf(Tab(this, grid, LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(heading(Space(context), knob(R.drawable.ic_menu, "Options") { options() }).apply {
+            topRow = heading(Space(context), knob(R.drawable.ic_find_video, "Search videos") { startSearch() }, knob(R.drawable.ic_menu, "Options") { options() }).apply {
                 addView(knob(R.drawable.ic_back, "Back") { onBackPressedDispatcher.onBackPressed() }, 0)
                 setPadding(dp(14), dp(8), dp(14), 0)
                 getChildAt(1).layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            }, LinearLayout.LayoutParams(-1, -2))
+            }
+            addView(topRow, LinearLayout.LayoutParams(-1, -2))
+            searchRow = searchBar()
+            addView(searchRow, LinearLayout.LayoutParams(-1, -2))
             addView(headline, LinearLayout.LayoutParams(-1, dp(82)).apply { marginEnd = dp(18); bottomMargin = dp(4) })
             addView(shieldBar(), LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(14); marginEnd = dp(14); bottomMargin = dp(8) })
         }))
+        // Before frame(), so that "back" stops selecting first and closes the search after that.
+        onBackPressedDispatcher.addCallback(this, searching)
         frame()
         gate = Gate(this) { onBackPressedDispatcher.onBackPressed() }.apply { elevation = dp(20).toFloat() }
         root.addView(gate, FrameLayout.LayoutParams(-1, -1))
@@ -76,12 +91,45 @@ class LockedActivity : GridScreen() {
         if (Locked.open) opened() else { close(); if (Locked.ready) enter() else introduce() }
     }
 
+    private fun searchBar(): View {
+        val (pill, f) = searchPill("Video name", "") { if (finding != null) { finding = it; fill(); grid.to(0) } }
+        // A name from in here isn't for the keyboard to remember.
+        f.imeOptions = f.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        f.isSaveEnabled = false
+        f.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        searchField = f
+        return row(knob(R.drawable.ic_back, "Close search") { endSearch() }, pill).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(10))
+            pill.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) }
+            visibility = View.GONE
+        }
+    }
+
+    private fun startSearch() {
+        grid.stopPicking()
+        finding = ""
+        topRow.visibility = View.GONE; headline.visibility = View.GONE; searchRow.visibility = View.VISIBLE
+        fill(); grid.to(0)
+        searchField.requestFocus()
+        searchField.post { getSystemService(InputMethodManager::class.java).showSoftInput(searchField, 0) }
+    }
+
+    private fun endSearch(refill: Boolean = true) {
+        if (finding == null) return
+        finding = null
+        searchField.setText("")
+        hideKeyboard(searchField)
+        searchRow.visibility = View.GONE; topRow.visibility = View.VISIBLE; headline.visibility = View.VISIBLE
+        if (refill) { fill(); grid.to(0) }
+    }
+
     private fun close() { gate.visibility = View.VISIBLE; pages[0].visibility = View.INVISIBLE }
 
     /** The app left the screen. What is behind the gate is cleared, not only covered. */
     private fun locked() {
         closeDialog()
         grid.stopPicking()
+        endSearch(refill = false)
         grid.show(emptyList()) { Sections.DAY }
         headline.count = -1
         val moving = coming != null
@@ -236,7 +284,13 @@ class LockedActivity : GridScreen() {
 
     private fun fill() {
         if (!Locked.open || coming != null) return
-        grid.show(Locked.items) { Library.sections(source, it) }
+        val asked = finding
+        grid.emptyText = when {
+            asked == null -> "Nothing here yet\nSelect photos anywhere and choose Move to Locked"
+            asked.isBlank() -> "No videos in here"
+            else -> "No video name has \"$asked\""
+        }
+        grid.show(if (asked == null) Locked.items else Search.videos(asked, Locked.items)) { Library.sections(source, it) }
         headline.count = Locked.items.size
         showShield()
     }

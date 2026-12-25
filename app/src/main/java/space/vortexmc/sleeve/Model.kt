@@ -174,6 +174,12 @@ object Search {
         }
     }
 
+    /** For the video search: videos whose own name has every word of [query] in it, also while a word is only half typed. */
+    fun videos(query: String, items: List<Media>): List<Media> {
+        val words = Notes.plain(query).split(' ').filter { it.isNotBlank() }
+        return items.filter { m -> m.video && (words.isEmpty() || Notes.plain(m.name.substringBeforeLast('.')).let { name -> words.all { it in name } }) }
+    }
+
     private fun year(w: String) = w.toIntOrNull()?.takeIf { it in 1970..2100 }
 
     private fun test(w: String, hasMonth: Boolean, today: LocalDate, note: (Media) -> String?): (Media, LocalDate) -> Boolean {
