@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs the unsigned release APK and prints the SHA-256 of the certificate that
-# Android 11 and newer will see. Run by the approved release job, and by
+# Android 11 and newer will see. Run by the release job, and by
 # test-signing.sh with throwaway keys.
 # Usage: ANDROID_*=... .github/scripts/sign-apk.sh <unsigned.apk> <signed.apk>
 set -euo pipefail

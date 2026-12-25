@@ -66,7 +66,7 @@ The cards slide into place when a tab or album opens, buttons spring under the f
 
 ## Updates
 
-The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed after the owner approves.
+The owner chose that Sleeve may use the internet for updating itself, and for nothing else. Settings has "Check for updates", and the app looks once a day on its own. It only offers a higher version, checks the download's checksum, name, version and signing key, and Android asks before anything is installed. The release workflow publishes the APK and the feed when the owner starts it.
 
 ## The locked album after reinstalling
 

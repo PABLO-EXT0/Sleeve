@@ -15,7 +15,7 @@ A fast, responsive albums app with many features that get real use, and nothing 
 - **Merge nothing.** Open a pull request for every finished step, each building on the one before, and stop there. The owner merges. When there are several, say which one holds the latest code.
 - **One phase at a time.** Phase 3 starts when the owner says so.
 - **New screens:** show the design before building it, as something that can be clicked. Still pictures of screens didn't work for the owner.
-- **Releases wait for approval.** Only the `release` environment signs and publishes, after the owner's approval ([docs/RELEASE.md](docs/RELEASE.md)). Nothing else writes the `feed` branch.
+- **Releases are started by hand.** Only the `release` environment signs and publishes, from `main` ([docs/RELEASE.md](docs/RELEASE.md)). Nothing else writes the `feed` branch.
 - **This repository is public.** No personal names, private notes, keys or passwords in code, commits or pull requests. A test must not need a real person's photo.
 - **The key that unlocks forgotten albums stays with the owner.** Only its public half may be in this repository. Never ask for the private one.
 - **Leave VidSize alone.** It is another app of the owner, who will change it.

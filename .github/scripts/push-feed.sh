@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Commits latest.json to the `feed` branch and pushes it with the deploy key,
-# the only thing the branch ruleset lets through. Run only by the approved
+# the only thing the branch ruleset lets through. Run only by the release
 # release job. See docs/RELEASE.md.
 # Usage: FEED_DEPLOY_KEY=... GITHUB_REPOSITORY=owner/repo VERSION=1.2.3 \
 #          .github/scripts/push-feed.sh <latest.json>
