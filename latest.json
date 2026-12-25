@@ -1,14 +1,14 @@
 {
-  "version": "0.8.2",
-  "versionCode": 10,
-  "notes": "- fix: show the real size while moving, not double (0.8.2)\n- test: a storage that fills up midway keeps the originals\n- Move into Locked without needing double the space (0.8.1)\n- feat: send videos to VidSize, one or several (0.8.0)\n- fix: clean up unfinished moves, keep a way in after a failed rebind, and bound what the key file asks for\n- feat: the locked album can stay after reinstalling\n- feat: photos open alone on black, tap for focus, and new video buttons (10s skip, turn, fill)\n- docs: state the release approval rule plainly\n- docs: word the release rule as the approval gate\n- feat: sign releases with the one release key only",
-  "pub_date": "2026-12-25T12:53:00Z",
+  "version": "0.9.0",
+  "versionCode": 11,
+  "notes": "- Lock big videos instantly (0.9.0)\n- fix: show the real size while moving, not double (0.8.2)\n- test: a storage that fills up midway keeps the originals\n- Move into Locked without needing double the space (0.8.1)\n- feat: send videos to VidSize, one or several (0.8.0)\n- fix: clean up unfinished moves, keep a way in after a failed rebind, and bound what the key file asks for\n- feat: the locked album can stay after reinstalling\n- feat: photos open alone on black, tap for focus, and new video buttons (10s skip, turn, fill)\n- docs: state the release approval rule plainly\n- docs: word the release rule as the approval gate",
+  "pub_date": "2026-12-25T13:10:03Z",
   "certSha256": "3edb4ccd3d2350ca4be256a2eb6221225253c7f5696f201489fdf118ed3dfcba",
   "platforms": {
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.8.2/Sleeve-0.8.2-android.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbXVmUnA0cklERitETFI5a0VMN2VjZk1GZkMybUZsT3VQUlhuZjA0cUNQS1VLbDFkWGtGSDBYQnQweGJPTDluSVdUd1NiNmZsUTBLR2UzMU1vb0FsREE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjAzMTgwCWZpbGU6U2xlZXZlLTAuOC4yLWFuZHJvaWQuYXBrCXZlcnNpb246MC44LjIKeExrUFduKzNxcWxvakJadE1vdXc0SzNGVnlrRWpUMmkwY05tN28wYWFkMGJrR01IaUlPVER0VC9lSnA3ZFJQbzRTYlhuNm9SMnllNzlKbVlMWm5WREE9PQo=",
-      "sha256": "9977ace7422c153df0c7d1fec7c7550e7ef34937b850ec147da8f99032f5ac4d"
+      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.9.0/Sleeve-0.9.0-android.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbW9JL3E4ellsd2dYWXQvaThQR1ZTMWp6NEh1UXpWVDM0eGZqZEtZWkdLQ1lhUmhyN0tTY0NKQm96a3ZDbjRVRnI1cG5Mb0ZqUWdIcDk0MHkwOFh1cEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjA0MjAzCWZpbGU6U2xlZXZlLTAuOS4wLWFuZHJvaWQuYXBrCXZlcnNpb246MC45LjAKc2RDK21Ba0dvQUNNNWJib3MyUWNZaVNGdkIyMjdTdnJuT1BhUTJWSDNwY1M3ZnNBZFp0UVBZUng3Qy9rWStXbWI0QzhDcndXNGI2cTZQd0ozaGMvQkE9PQo=",
+      "sha256": "c2787660983270894f4051b4341c5e77ae1de86b870c92af877f84d6879d6fd7"
     }
   }
 }
