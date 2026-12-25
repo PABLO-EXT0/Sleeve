@@ -453,7 +453,7 @@ class LockedActivity : GridScreen() {
     // Moving in
 
     /** [moved] are gone from the gallery. [waiting] are copied, but Android has to be asked about their originals. */
-    private class Made(val moved: List<Entry>, val waiting: List<Entry>, val note: String?)
+    private class Made(val moved: List<Entry>, val waiting: List<Entry>, val note: String?, val how: String?)
 
     private fun bring() {
         val c = coming ?: return
@@ -475,14 +475,20 @@ class LockedActivity : GridScreen() {
         }
     }
     private var asked = false
-    private fun room(m: Media) = if (Locked.store?.instant(m) == true) 0 else m.size
+    /** What the screen expects, without asking the gallery about every file. */
+    private fun quick(m: Media) = Locked.allowed() && m.video && m.size > LockedStore.BIG
+
+    private fun room(m: Media) = if (quick(m)) 0 else m.size
 
     private fun moveIn(list: List<Media>, wanted: Int) {
-        work("Moving to Locked", list.sumOf { if (Locked.store?.instant(it) == true) 2 * LockedStore.ENDS else it.size } * 2, passes = 2, task = { store, tick ->
+        work("Moving to Locked", list.sumOf { if (quick(it)) 2 * LockedStore.endsFor(it.size) else it.size } * 2, passes = 2, task = { store, tick ->
             val moved = ArrayList<Entry>()
             val waiting = ArrayList<Entry>()
             val batch = ArrayList<Entry>()
             var full = 0L
+            var instantly = 0
+            var copied = 0
+            var why = ""
             fun flush() {
                 val left = store.moveIn(batch)
                 waiting += left; moved += batch - left.toSet()
@@ -491,8 +497,11 @@ class LockedActivity : GridScreen() {
             try {
                 for (m in list) {
                     if (store.instant(m)) {
-                        try { val e = store.move(m, tick); if (e != null) { moved += e; continue } }
+                        try { val e = store.move(m, tick); if (e != null) { moved += e; instantly++; continue } }
                         catch (e: Stopped) { throw e } catch (e: Exception) { Locked.warn("Moving a video failed", e); continue }
+                        if (store.why.isNotEmpty()) { copied++; why = store.why }
+                    } else if (m.video && m.size > LockedStore.BIG) {
+                        copied++; why = if (Locked.allowed()) "Android didn't say where the file is" else "\"All files access\" is off"
                     }
                     // Removing what is copied already may make the room.
                     if (Locked.free() < m.size + SPARE) flush()
@@ -511,12 +520,17 @@ class LockedActivity : GridScreen() {
                 waiting.clear()
             }
             try { store.tidy() } catch (e: Exception) { /* Worked out at the next unlock. */ }
-            Made(moved, waiting, if (full > 0) "Not enough free space. The biggest one left needs ${bytes(full)} free." else null)
+            Made(moved, waiting, if (full > 0) "Not enough free space. The biggest one left needs ${bytes(full)} free." else null,
+                when {
+                    copied > 0 -> "${if (copied == 1) "1 video" else "$copied videos"} had to be copied: $why"
+                    instantly > 0 -> "$instantly moved instantly"
+                    else -> null
+                })
         }) { made ->
             Library.drop(made.moved.mapTo(HashSet()) { it.from }); Library.refreshSoon()
             when {
                 !Locked.open || coming == null -> {}
-                made.waiting.isEmpty() -> finished(made.moved.size, wanted, made.note)
+                made.waiting.isEmpty() -> finished(made.moved.size, wanted, made.note, made.how)
                 else -> {
                     val from = made.waiting.mapTo(HashSet()) { it.from }
                     Locked.asking = true
@@ -531,18 +545,20 @@ class LockedActivity : GridScreen() {
         if (!Locked.open || coming == null) return
         work("Finishing", 0, { store, _ -> try { store.settle(false) } catch (e: Exception) { Locked.warn("Finishing failed", e); made.waiting.size } }) { stayed ->
             Library.drop(made.waiting.mapTo(HashSet()) { it.from }); Library.refreshSoon()
-            finished(made.moved.size + made.waiting.size - stayed, wanted, made.note)
+            finished(made.moved.size + made.waiting.size - stayed, wanted, made.note, made.how)
         }
     }
 
-    private fun finished(moved: Int, wanted: Int, note: String?) {
+    private fun finished(moved: Int, wanted: Int, note: String?, how: String?) {
         if (moved > 0) coming?.done?.invoke()
-        leave(when {
+        val said = when {
             moved == wanted -> "Moved to Locked"
             note != null -> note
             moved > 0 -> "Some were moved to Locked. The others are still in the gallery."
             else -> STAYED
-        })
+        }
+        // Says whether videos were moved or copied, and why, so a slow lock can be told apart.
+        leave(if (how == null) said else "${said.trimEnd('.')}. $how")
     }
 
     /** Back to where the photos came from, with a word on how it went. */

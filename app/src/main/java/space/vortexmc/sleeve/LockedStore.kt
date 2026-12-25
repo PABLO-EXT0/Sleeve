@@ -23,6 +23,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -193,21 +195,28 @@ class LockedStore(
     /** True if this one is moved, not copied, so it needs no room. */
     fun instant(m: Media) = m.video && m.size > big && bodies.isNotEmpty() && gallery.file(m) != null
 
+    /** Why the last [move] returned null. */
+    var why = ""
+        private set
+
     /**
-     * Moves a big video in without copying it. Its two ends are encrypted and checked first, then the file is moved away, and only
+     * Moves a video in without copying it. Its two ends are encrypted and checked first, then the file is moved away, and only
      * then are its ends blanked. So at every moment either the video is as it was, or what is needed to put it back is safe.
      * Returns null, with nothing changed, if the phone doesn't let the file be moved.
      */
     fun move(m: Media, tick: (Int) -> Unit): Entry? {
-        val source = gallery.file(m) ?: return null
+        fun no(reason: String): Entry? { why = reason; return null }
+        val source = gallery.file(m) ?: return no("Android didn't say where the file is")
         val length = source.length()
-        if (length <= big || length <= 2 * ends || !hidden(bodies[0])) return null
+        val cut = endsFor(length, ends)
+        if (length <= big || length <= 2 * cut) return null
+        if (!hidden(bodies[0])) return no("the hidden folder couldn't be made")
         val id = random(16)
         var e = Entry.of(id.hex(), m).let { it.copy(was = source.path, media = it.media.copy(size = length)) }
         val temp = File(items, "${e.file}.tmp")
         try {
-            val head = e.json().put("head", ends).put("tail", ends).put("whole", length)
-            val sha = Ends(source, ends, ends).use { from -> Sealed.write(temp, id, root, head, from, tick) }.hex()
+            val head = e.json().put("head", cut).put("tail", cut).put("whole", length)
+            val sha = Ends(source, cut, cut).use { from -> Sealed.write(temp, id, root, head, from, tick) }.hex()
             step("sealed")
             if (Sealed(temp, root).use { it.ends().drain(tick) } != sha) throw IOException("The copy differs")
             try {
@@ -219,27 +228,36 @@ class LockedStore(
             arrive(listOf(e))
         } catch (x: Exception) { temp.delete(); try { destroy(listOf(e)) } catch (y: Exception) { /* Only the index is behind. */ }; throw x }
         val body = File(bodies[0], e.file)
-        if (!source.renameTo(body)) { destroy(listOf(e)); return null }
+        try { Files.move(source.toPath(), body.toPath(), StandardCopyOption.ATOMIC_MOVE) } catch (x: IOException) {
+            destroy(listOf(e))
+            // The name of the error says enough, and its message would hold the file's name.
+            return no("Android wouldn't move the file (${x.javaClass.simpleName})")
+        }
         step("moved")
-        blank(body)
+        blank(body, cut, cut)
         step("blanked")
         val there = e.copy(arriving = false)
         change(e, there)
+        // Written with the next save, so many in a row don't each pay for two.
         keepNotes(setOf(e.from))
-        save()
         return there
     }
 
     /** Overwrites both ends, so the file in the hidden folder can't simply be played. What was there is in the locked file. */
-    private fun blank(body: File) = RandomAccessFile(body, "rw").use { f ->
+    private fun blank(body: File, head: Long, tail: Long) = RandomAccessFile(body, "rw").use { f ->
         val zeros = ByteArray(1 shl 16)
-        for (from in listOf(0L, f.length() - ends)) {
+        for ((from, length) in listOf(0L to head, f.length() - tail to tail)) {
             f.seek(from)
-            var left = ends
+            var left = length
             while (left > 0) { val n = minOf(left, zeros.size.toLong()).toInt(); f.write(zeros, 0, n); left -= n }
         }
         f.fd.sync()
     }
+
+    /** How much of each end of this one is encrypted, as its own file says. */
+    private fun cutOf(e: Entry) = Sealed(file(e), root).use { it.first to it.final }
+
+    private fun blank(e: Entry, body: File) = cutOf(e).let { (head, tail) -> blank(body, head, tail) }
 
     /**
      * Takes these out of the gallery, so the room they take is free again before the next ones are copied. Only for what [add] made.
@@ -286,7 +304,7 @@ class LockedStore(
                 val body = body(e)
                 if (body != null) {
                     // It is in the album. Whatever was being done with it, its ends are blanked again.
-                    blank(body)
+                    blank(e, body)
                     if (e.arriving) kept += e.from
                     change(e, e.copy(arriving = false, out = null))
                 } else if (e.out != null) {
@@ -352,6 +370,7 @@ class LockedStore(
         val folder = old.parentFile!!
         if (!folder.isDirectory && !folder.mkdirs()) return false
         val back = generateSequence(0) { it + 1 }.map { if (it == 0) old else File(folder, "${old.nameWithoutExtension} ($it).${old.extension}") }.first { !it.exists() }
+        val (head, tail) = cutOf(e)
         change(e, e.copy(out = FILE + back.path)); save()
         step("announced")
         try {
@@ -360,19 +379,19 @@ class LockedStore(
                 Sealed(file(e), root).use { s ->
                     var written = 0L
                     s.ends().drain(tick) { b, n ->
-                        val first = minOf(n.toLong(), maxOf(0, ends - written)).toInt()
+                        val first = minOf(n.toLong(), maxOf(0, head - written)).toInt()
                         if (first > 0) { f.seek(written); f.write(b, 0, first) }
-                        if (n > first) { f.seek(whole - ends + written + first - ends); f.write(b, first, n - first) }
+                        if (n > first) { f.seek(whole - tail + written + first - head); f.write(b, first, n - first) }
                         written += n
                     }
                 }
                 f.fd.sync()
             }
             step("written")
-            if (Ends(body, ends, ends).use { it.drain(tick) } != e.sha) throw IOException("The copy differs")
-            if (!body.renameTo(back)) { blank(body); change(e, e.copy(out = null)); return false }
+            if (Ends(body, head, tail).use { it.drain(tick) } != e.sha) throw IOException("The copy differs")
+            if (!body.renameTo(back)) { blank(body, head, tail); change(e, e.copy(out = null)); return false }
         } catch (x: Exception) {
-            try { blank(body) } catch (y: Exception) { /* Done at the next unlock. */ }
+            try { blank(body, head, tail) } catch (y: Exception) { /* Done at the next unlock. */ }
             change(e, e.copy(out = null))
             throw x
         }
@@ -422,9 +441,11 @@ class LockedStore(
         private val INDEX = "index".toByteArray()
         private const val FILE = "file:"
         private const val NOMEDIA = ".nomedia"
-        /** Videos over [BIG] are moved, with [ENDS] encrypted at each end. That covers what a player needs to make sense of a video. */
-        const val BIG = 128_000_000L
+        /** Videos over [BIG] are moved. Smaller ones are quick to encrypt whole. */
+        const val BIG = 8_000_000L
         const val ENDS = 16_000_000L
+        /** A 64th of the video at each end, from 1 MB up to [most]. That covers what a player needs to make sense of it. */
+        fun endsFor(length: Long, most: Long = ENDS) = (length / 64).coerceIn(minOf(1_000_000L, most), most)
     }
 }
 
@@ -445,7 +466,8 @@ class PhoneGallery(private val c: Context) : Gallery {
         }
 
     override fun file(m: Media): File? = try {
-        if (!Environment.isExternalStorageManager()) null else r.query(m.uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0)?.let(::File)?.takeIf { it.canWrite() } else null }
+        // Whether it may be moved is found out by moving it.
+        if (!Environment.isExternalStorageManager()) null else r.query(m.uri, arrayOf(MediaColumns.DATA), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0)?.let(::File)?.takeIf { it.isFile } else null }
     } catch (e: Exception) { null }
 
     override fun found(f: File, m: Media): String? {
