@@ -287,6 +287,20 @@ class LockedScreenTest {
         assertNull(shadowOf(app).nextStartedActivity)
     }
 
+    @Test fun stoppingPartWayLeavesEachOneInTheGalleryOrInLocked() {
+        setUpAlbum(); a.finish(); calm(); c.close()
+        val m = (1L..3L).map { gallery.put(it, jpeg(1200, 900)) }
+        val from = Robolectric.buildActivity(EditorActivity::class.java, Intent().putExtra("id", 1L)).also { open += it }.setup().get()
+        // Stop is pressed while the third one is being copied.
+        gallery.reading = { uri -> if (uri == m[2].uri.toString()) Locked.job!!.stop = true }
+        LockedActivity.intake = LockedActivity.Intake(from, m) {}
+        start(Intent().putExtra("intake", true)); type("123456")
+        answer(Activity.RESULT_OK)
+        val kept = File(app.filesDir, "locked/items").list()!!.size
+        assertEquals(3, gallery.items.size + kept)
+        assertTrue(File(app.filesDir, "locked/previews").list()!!.size <= kept)
+    }
+
     @Test fun theViewerShowsLockedPhotosAndClosesWithThem() {
         setUpAlbum()
         val m = (1L..3L).map { i -> jpeg(1200, 900).let { gallery.picture = it; gallery.put(i, it) } }

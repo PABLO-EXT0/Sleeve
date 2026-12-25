@@ -26,7 +26,7 @@ fun Screen.lock(items: List<Media>, done: () -> Unit) {
     // It is asked here, because leaving for Android's settings would lock the album.
     if (Locked.allowed() || items.none { it.video && it.size > LockedStore.BIG }) return go()
     Sheet(this, "Lock videos instantly?").apply {
-        list.addView(text("With \"All files access\", a big video is moved instead of copied: it takes seconds and no extra space. Only its start and end are encrypted, so someone who copies the file off this phone could repair and watch most of it.", 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
+        list.addView(text("With \"All files access\", a video is moved instead of copied: it takes seconds and no extra space. Only its start and end are encrypted, so someone who copies the file off this phone could repair and watch most of it.", 17f, colors.ink).apply { setPadding(dp(24), dp(6), dp(24), dp(16)); setLineSpacing(0f, 1.3f) })
         item("Turn it on", R.drawable.ic_lock) {
             afterSettings { if (Locked.allowed()) go() }
             val to = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))

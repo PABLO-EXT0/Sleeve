@@ -75,8 +75,8 @@ class Sealed(file: File, root: Root, private val bodies: List<File> = emptyList(
      * A big video moved in instantly has only its first [first] and last [final] bytes in here. The middle stays as it was, in the
      * moved file in one of the [bodies]. Both are 0 for everything else.
      */
-    private val first: Long
-    private val final: Long
+    val first: Long
+    val final: Long
     /** How much is in this file. [size] is what the whole content is. */
     private val here: Long
     private var body: RandomAccessFile? = null

@@ -45,6 +45,7 @@ class TestGallery : Gallery {
     val notes = ArrayList<JSONObject>()
     private var next = 1000L
     var full = false
+    var reading: (String) -> Unit = {}
     /** Videos that lie as real files, for moving them. */
     val files = HashMap<String, File>()
     val back = ArrayList<File>()
@@ -58,7 +59,7 @@ class TestGallery : Gallery {
         Media(id, video, name, 7, "Camera", path, "external_primary", if (video) "video/mp4" else "image/jpeg", 1_700_000_000_123 + id, 1_700_000_500_000, bytes.size.toLong(), 300, 400, 0, false)
             .also { items[it.uri.toString()] = Item(it, bytes) }
 
-    override fun read(uri: String) = items[uri]?.let { Gallery.Source(it.bytes.inputStream(), it.bytes.size.toLong()) } ?: throw IOException("Gone")
+    override fun read(uri: String) = reading(uri).let { items[uri] }?.let { Gallery.Source(it.bytes.inputStream(), it.bytes.size.toLong()) } ?: throw IOException("Gone")
     override fun stat(uri: String) = items[uri]?.let { Gallery.Stat(it.bytes.size.toLong(), it.media.modified, it.pending) }
     override fun thumb(m: Media) = picture
     override fun create(e: Entry): Gallery.Place {
@@ -293,6 +294,29 @@ class LockedTest {
         val (small, _) = video(1, data(100_000))
         assertFalse(videos().instant(small)); assertNull(videos().move(small) {})
         assertFalse(videos().instant(gallery.put(2, data(300_000))))
+    }
+
+    @Test fun manyOrdinaryVideosAreAllMovedAndAsMuchIsEncryptedAsTheirSizeAsks() {
+        assertEquals(1_000_000, LockedStore.endsFor(64_000_000)); assertEquals(16_000_000, LockedStore.endsFor(20_000_000_000))
+        val s = LockedStore(dir, root, gallery, listOf(own, beside)).apply { load() }
+        val all = (1L..3L).map { data(9_000_000).let { a -> Triple(a, video(it, a), it) } }
+        for ((_, v, _) in all) assertNotNull(v.first.name, s.move(v.first) {})
+        s.tidy()
+        val again = LockedStore(dir, root, gallery, listOf(own, beside)).apply { load() }
+        for (e in again.entries.toList()) again.release(e) {}
+        for ((a, v, _) in all) assertArrayEquals(a, v.second.readBytes())
+    }
+
+    @Test fun aRefusedMoveLeavesTheVideoAndSaysWhy() {
+        val (m, f) = video(1, data(300_000))
+        val s = videos()
+        own.mkdirs()
+        camera.setWritable(false)
+        try {
+            val e = s.move(m) {}
+            // The root user may move it anyway.
+            if (e == null) { assertTrue(s.why, "wouldn't move" in s.why); assertTrue(f.exists()); assertEquals(0, File(dir, "items").list()!!.size) }
+        } finally { camera.setWritable(true) }
     }
 
     @Test fun aMovedVideoFollowsTheAlbumWhenItIsKept() {
