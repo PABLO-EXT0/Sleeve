@@ -67,7 +67,7 @@ class ProtectService : Service() {
         super.onDestroy()
     }
 
-    private fun note(title: String) = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_lock).setContentTitle(title)
+    private fun note(title: String) = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle(title)
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, LockedActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE))
 
     private fun progress(p: Locked.Protecting?): Notification {
