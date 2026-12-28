@@ -7,11 +7,11 @@
 2. **Actions, Sleeve release, Run workflow**, branch `main`, tick **Publish to
    the update feed**. Without the tick the run only tests, builds an unsigned
    APK and rehearses the signing with throwaway keys.
-3. The `publish` job stops at **Review deployments**. Read what changed since
-   the last release, `.github/` above all, then approve or reject. Whoever can
-   write to `main` can change what the approved job runs with the secrets.
+3. The `publish` job runs by itself. Whoever can write to `main` or start the
+   workflow can publish to every phone, and can change what runs with the
+   secrets, so look at what changed, `.github/` above all, before starting it.
 
-Approving signs the APK, creates the release `sleeve-v<version>` and commits
+It signs the APK, creates the release `sleeve-v<version>` and commits
 `latest.json` to the `feed` branch (the first release creates the branch). The
 job's summary shows the **SHA-256 of the signing certificate**, which Orbit pins.
 
@@ -57,8 +57,7 @@ entry is called. `signature` is checked against [release/updater.pub](../release
 
 ### Environment `release`
 
-Required reviewers: the repository owner. **Allow administrators to bypass**:
-off. Deployment branches: `main` only. The environment (never the repository)
+No required reviewers. Deployment branches: `main` only. The environment (never the repository)
 holds `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
 `ANDROID_KEY_PASSWORD` and `FEED_DEPLOY_KEY`. **Keep a copy of the keystore** somewhere safe: without it,
@@ -80,4 +79,5 @@ gh repo deploy-key list --repo PABLO-EXT0/Sleeve
 
 ## Approval
 
-Nothing is published without the owner's approval through **Review deployments**.
+None. Publishing starts only when someone runs the workflow with the tick. To ask
+for an approval again, add a required reviewer to the `release` environment.

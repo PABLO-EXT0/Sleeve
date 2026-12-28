@@ -1,7 +1,7 @@
 name: Sleeve release
 
-# The firm rule: nothing is signed or published until the owner approves
-# "Review deployments". Only the `publish` job (environment `release`) sees the
+# A run with "Publish" ticked signs and publishes without waiting for an
+# approval. Only the `publish` job (environment `release`) sees the
 # signing secrets and the deploy key, the one thing that may write the `feed`
 # branch the app reads. See docs/RELEASE.md.
 
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to the update feed (main only, waits for approval)
+        description: Publish to the update feed (main only)
         type: boolean
         default: false
 
@@ -76,7 +76,6 @@ jobs:
     needs: build
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'PABLO-EXT0/Sleeve' }}
     runs-on: ubuntu-latest
-    # Waits here for the required reviewer, before any secret reaches the runner.
     environment: release
     concurrency:
       group: sleeve-feed
@@ -89,22 +88,13 @@ jobs:
       VERSION_CODE: ${{ needs.build.outputs.code }}
     steps:
       # GitHub creates a missing environment with no protection, so check.
-      - name: Refuse to run without a protected environment and feed branch
+      - name: Refuse to run without a main-only environment and a protected feed branch
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_FEED_KEY: ${{ secrets.FEED_DEPLOY_KEY != '' }}
         run: |
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/environments/release" > "$RUNNER_TEMP/environment.json"
-          jq -e '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0' \
-            "$RUNNER_TEMP/environment.json" > /dev/null || {
-            echo "::error::The 'release' environment has no required reviewer (docs/RELEASE.md)."
-            exit 1
-          }
-          jq -e '.can_admins_bypass == false' "$RUNNER_TEMP/environment.json" > /dev/null || {
-            echo "::error::Admins can bypass the 'release' environment. Turn that off (docs/RELEASE.md)."
-            exit 1
-          }
           gh api "repos/${GITHUB_REPOSITORY}/environments/release/deployment-branch-policies" \
             > "$RUNNER_TEMP/branches.json"
           {
