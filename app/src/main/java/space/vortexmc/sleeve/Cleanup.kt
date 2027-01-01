@@ -111,6 +111,8 @@ object Places {
     }
 
     fun items(place: String): List<Media> {
+        // Cleaning up goes through every video, also those of albums that are kept out of the Videos tab.
+        if (place == "videos") return Prefs.sort(place).apply(months().items.filter { it.video })
         if (!place.startsWith("month:")) return Library.source(place)
         val rows = months()
         val c = rows.cards.firstOrNull { "month:${it.key}" == place } ?: return emptyList()

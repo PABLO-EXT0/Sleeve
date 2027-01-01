@@ -24,7 +24,7 @@ The APK lands in `app/build/outputs/apk/release/`. It is signed with `test-key.j
 | `Stack.kt` | The pile of cards: scrolling, stacking, touch and the fast-scroll handle, in one view that draws only what is on screen. |
 | `Grid.kt` | Photos on those cards: pinch to resize, drag to select. |
 | `Snapshot.kt` | Keeps the newest items in a small file, so the app opens with photos already there. |
-| `MainActivity.kt`, `Albums.kt` | Photos, Screenshots and Albums tabs, plus the screen for one album, trash or search. |
+| `MainActivity.kt`, `Albums.kt` | Photos, Videos and Albums tabs, plus the screen for one album, trash or search. |
 | `ViewerActivity.kt`, `Page.kt`, `Stage.kt`, `Strip.kt`, `Playback.kt`, `Previews.kt`, `Details.kt` | Full-screen photos and videos: the cards, gestures, filmstrip, video controls and details. |
 | `Edit.kt`, `Render.kt` | A photo edit is a recipe, not a changed picture. The preview and the saved file go through the same steps. |
 | `EditorActivity.kt`, `EditorView.kt`, `Tool.kt` | The photo editor. Each tab is a `Tool` in its own file: `CropTool.kt`, `FilterTool.kt`, `LightTool.kt`, `DrawTool.kt`, `TextTool.kt`, `MosaicTool.kt`, `FrameTool.kt`. |

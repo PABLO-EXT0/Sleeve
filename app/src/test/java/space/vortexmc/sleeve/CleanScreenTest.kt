@@ -70,7 +70,7 @@ class CleanScreenTest {
         return a
     }
     private fun pass(ms: Long) { Shots.settle(3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) }
-    private fun clean(place: String = "photos") = start(CleanActivity::class.java, Intent().putExtra("place", place))
+    private fun clean(place: String = "album:${"Camera".hashCode()}") = start(CleanActivity::class.java, Intent().putExtra("place", place))
     private fun session(a: CleanActivity) = CleanActivity::class.java.getDeclaredField("session").apply { isAccessible = true }.get(a) as Cleanup
     private fun pile(a: Activity) = Shots.find(a.window.decorView) { it is Swipes } as Swipes
     private fun words(a: Activity, part: String) = Shots.find(a.window.decorView) { it.isShown && (it as? TextView)?.text?.contains(part) == true }
@@ -174,9 +174,8 @@ class CleanScreenTest {
 
     @Test fun marksScreenshots() {
         val a = start(MainActivity::class.java)
-        Shots.tap(a, "Screenshots")
         val g = Shots.find(a.window.decorView) { it is MediaGrid && it.isShown } as MediaGrid
-        val some = g.rows.items.take(3)
+        val some = g.rows.items.filter { it.screenshot }.take(3)
         g.pick(some.map { it.id }, true); pass(300)
         Shots.screen(a, "later-bar")
         Shots.tap(a, "Delete later"); sheet("later-sheet"); choose("In 7 days")

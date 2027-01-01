@@ -82,7 +82,9 @@ abstract class GridScreen : Screen() {
         override fun handleOnBackPressed() = leave()
     }
 
-    private fun leave() { newAlbum = null; current?.stopPicking() }
+    private fun leave() { newAlbum = null; current?.stopPicking(); left() }
+    /** Choosing was closed with the cross or the back button. */
+    protected open fun left() {}
 
     /** The bar that normally sits at the bottom, if this screen has one. */
     protected open val nav: View? = null
@@ -201,7 +203,9 @@ abstract class GridScreen : Screen() {
     }
 
     private fun fillTools(g: MediaGrid) {
-        val key = "$source $newAlbum"
+        // Screenshots are among the photos, so "Delete later" gets its button when only they are chosen.
+        val second = if (g.pickedItems().let { it.isNotEmpty() && it.all(Media::screenshot) }) "later" else "favorite"
+        val key = "$source $newAlbum $second"
         if (key == toolsFor) return
         toolsFor = key
         tools.removeAllViews()
@@ -228,7 +232,6 @@ abstract class GridScreen : Screen() {
             add(R.drawable.ic_trash, "Delete") { eraseLocked(it, stop) }
         } else {
             fun act(key: String) = Acts[key]!!.let { a -> add(a.icon, a.label) { a.run(this, it, stop) } }
-            val second = if (source == "screens") "later" else "favorite"
             act("share"); act(second)
             add(R.drawable.ic_albums, "Album") { items ->
                 Sheet(this, Actions.count(items.size))
@@ -292,14 +295,14 @@ class MainActivity : GridScreen() {
     /** Waits until the photos are up, so that it is never in their way. */
     private val look = Runnable { lookQuietly() }
     private lateinit var photos: MediaGrid
-    private lateinit var screens: MediaGrid
+    private lateinit var videos: MediaGrid
     private lateinit var albums: AlbumsView
     private lateinit var titles: List<Headline>
     var tab = 0; private set
     private var ready = false
     override lateinit var pages: List<Tab>
     override lateinit var nav: LinearLayout
-    override val source get() = if (tab == 1) "screens" else "photos"
+    override val source get() = if (tab == 1) "videos" else "photos"
     private val refresh: () -> Unit = { fill() }
     private val request = registerForActivityResult(RequestMultiplePermissions()) { if (mayRead()) build() else blocked = true }
     private var blocked = false
@@ -346,21 +349,21 @@ class MainActivity : GridScreen() {
         ready = true
         Library.start()
         photos = MediaGrid(this).apply { emptyText = "No photos here yet" }
-        screens = MediaGrid(this).apply { emptyText = "Your screenshots will show up here" }
+        videos = MediaGrid(this).apply { emptyText = "Your videos will show up here" }
         attach(photos) { "photos" }
-        attach(screens) { "screens" }
+        attach(videos) { "videos" }
         albums = AlbumsView(this)
-        titles = listOf("Photos", "Screenshots", "Albums").map { Headline(this, it) }
-        pages = listOf(photos, screens, albums).mapIndexed { i, stack ->
+        titles = listOf("Photos", "Videos", "Albums").map { Headline(this, it) }
+        pages = listOf(photos, videos, albums).mapIndexed { i, stack ->
             Tab(this, stack, LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 val search = knob(R.drawable.ic_search, "Search") { startActivity(Intent(this@MainActivity, GridActivity::class.java).putExtra("source", "search:")) }
                 val menu = knob(R.drawable.ic_menu, "Settings") { settings() }
-                val videos = knob(R.drawable.ic_find_video, "Search videos") { startActivity(Intent(this@MainActivity, GridActivity::class.java).putExtra("source", Library.FIND_VIDEOS)) }
+                val find = knob(R.drawable.ic_find_video, "Search videos") { startActivity(Intent(this@MainActivity, GridActivity::class.java).putExtra("source", Library.FIND_VIDEOS)) }
                 val buttons = when (i) {
-                    0 -> arrayOf(videos, search, menu)
-                    1 -> arrayOf(search, menu)
-                    else -> arrayOf(knob(R.drawable.ic_plus, "New album") { create() }, videos, search, menu)
+                    0 -> arrayOf(search, menu)
+                    1 -> arrayOf(find, search, menu)
+                    else -> arrayOf(knob(R.drawable.ic_plus, "New album") { create() }, find, search, menu)
                 }
                 addView(heading(titles[i], *buttons),
                     LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (i == 2) 0 else 6) })
@@ -386,7 +389,7 @@ class MainActivity : GridScreen() {
         current = pages[t].stack as? MediaGrid
         current?.matchColumns()
         nav.removeAllViews()
-        listOf(R.drawable.ic_photos to "Photos", R.drawable.ic_screens to "Screenshots", R.drawable.ic_albums to "Albums").forEachIndexed { i, (icon, label) ->
+        listOf(R.drawable.ic_photos to "Photos", R.drawable.ic_video to "Videos", R.drawable.ic_albums to "Albums").forEachIndexed { i, (icon, label) ->
             nav.addView(tool(icon, label, if (i == t) colors.onPicked else colors.ink) { show(i) }.apply {
                 isSelected = i == t
                 background = if (i == t) shape(colors.picked, 24) else ripple(null, 24)
@@ -409,8 +412,9 @@ class MainActivity : GridScreen() {
     /** Only the tab in front is kept up to date. The others catch up when they are opened. */
     fun fill() {
         when (tab) {
-            0 -> photos.show(Library.source("photos")) { Library.sections("photos", it) }
-            1 -> screens.show(Library.source("screens")) { Library.sections("screens", it) }
+            // A new album can take videos too, and they can't be reached from here while choosing.
+            0 -> photos.show(Library.source(if (newAlbum != null) Library.EVERYTHING else "photos")) { Library.sections("photos", it) }
+            1 -> videos.show(Library.source("videos")) { Library.sections("videos", it) }
             else -> albums.fill()
         }
         titles[tab].count = when {
@@ -422,6 +426,10 @@ class MainActivity : GridScreen() {
     }
 
     fun sortAlbums() = albums.sortMenu()
+
+    fun sortVideos() = sortMenu("videos") { fill(); videos.to(0) }
+
+    override fun left() = fill()
 
     override fun onResume() {
         super.onResume()
@@ -498,10 +506,7 @@ class GridActivity : GridScreen() {
             layoutParams = LinearLayout.LayoutParams(-2, dp(48))
             setOnClickListener { grid.pick(Library.spares().map { it.id }, true) }
         }
-        if (key == "videos") buttons += knob(R.drawable.ic_find_video, "Search videos") {
-            startActivity(Intent(this@GridActivity, GridActivity::class.java).putExtra("source", Library.FIND_VIDEOS))
-        }
-        if (key.startsWith("album:") || key == "videos") buttons += knob(R.drawable.ic_sort, "Sort") { sortMenu() }
+        if (key.startsWith("album:")) buttons += knob(R.drawable.ic_sort, "Sort") { sortMenu(key) { fill(); grid.to(0) } }
         if (key.startsWith("album:")) buttons += knob(R.drawable.ic_menu, "Album options") {
             Library.albums.firstOrNull { "album:${it.id}" == key }?.let { albumMenu(it) }
         }
@@ -530,12 +535,6 @@ class GridActivity : GridScreen() {
         }
     }
 
-    private fun sortMenu() {
-        val s = Sheet(this, "Sort")
-        Sort.entries.forEach { o -> s.item(o.label, on = Prefs.sort(key) == o) { Prefs.sort(key, o); fill(); grid.to(0) } }
-        s.show()
-    }
-
     private fun findCopies() = Library.findCopies({ i, n ->
         grid.emptyText = "Looking for duplicates\nChecked $i of $n possible matches"; fill()
     }) { grid.emptyText = "No duplicates found"; fill() }
@@ -553,6 +552,12 @@ class GridActivity : GridScreen() {
     override fun onDestroy() { Library.ignore(refresh); super.onDestroy() }
 }
 
+private fun Screen.sortMenu(key: String, sorted: () -> Unit) {
+    val s = Sheet(this, "Sort")
+    Sort.entries.forEach { o -> s.item(o.label, on = Prefs.sort(key) == o) { Prefs.sort(key, o); sorted() } }
+    s.show()
+}
+
 fun Screen.albumMenu(a: Album) {
     val s = Sheet(this, a.name)
     fun flip(set: String) { Prefs.toggle(set, a.id); Library.changed() }
@@ -562,8 +567,8 @@ fun Screen.albumMenu(a: Album) {
     if (actions.canRename(a)) s.item("Rename", R.drawable.ic_edit) { actions.renameAlbum(a) }
     s.item("Change cover", R.drawable.ic_albums) { changeCover(a) }
     s.item("Card color", R.drawable.ic_color) { cardColor(a) }
-    if (!hidden && !a.items[0].screenshot) Prefs.has("quiet", a.id).let { quiet ->
-        s.item(if (quiet) "Show in Photos" else "Keep out of Photos", R.drawable.ic_photos, if (quiet) null else "It stays in Albums") { flip("quiet") }
+    if (!hidden) Prefs.has("quiet", a.id).let { quiet ->
+        s.item(if (quiet) "Show in Photos and Videos" else "Keep out of Photos and Videos", R.drawable.ic_photos, if (quiet) null else "It stays in Albums") { flip("quiet") }
     }
     s.item(if (hidden) "Unhide album" else "Hide album", R.drawable.ic_hide, if (hidden) null else "Hides it in this app only. Find it under Hidden in Albums.") { flip("hidden") }
     s.item("Clean up", R.drawable.ic_clean, "Swipe through it to delete or keep") { cleanUp("album:${a.id}") }
