@@ -1,14 +1,14 @@
 {
-  "version": "0.15.1",
-  "versionCode": 22,
-  "notes": "- Show the app's own mark on the protecting notification (0.15.1)\n- feat: sorting and two more filters in Locked (0.15.0)\n- chore: version 0.14.0\n- fix: seeking a video you swiped or scrubbed to no longer goes back to 0 (0.13.1)\n- feat: favorites, filters and albums inside Locked\n- chore: version 0.13.0\n- chore: 0.12.0\n- fix: review findings, and Boxcar's own icon in Sleeve\n- feat: full protection carries on after Locked closes, with a progress notification\n- feat: find videos by name, also inside the locked album (0.11.0)",
-  "pub_date": "2026-12-26T01:08:34Z",
+  "version": "0.16.0",
+  "versionCode": 23,
+  "notes": "- feat: screenshots in Photos, and a Videos tab instead of Screenshots (0.16.0)\n- Show the app's own mark on the protecting notification (0.15.1)\n- feat: sorting and two more filters in Locked (0.15.0)\n- chore: version 0.14.0\n- fix: seeking a video you swiped or scrubbed to no longer goes back to 0 (0.13.1)\n- feat: favorites, filters and albums inside Locked\n- chore: version 0.13.0\n- chore: 0.12.0\n- fix: review findings, and Boxcar's own icon in Sleeve\n- feat: full protection carries on after Locked closes, with a progress notification",
+  "pub_date": "2027-01-01T09:14:48Z",
   "certSha256": "3edb4ccd3d2350ca4be256a2eb6221225253c7f5696f201489fdf118ed3dfcba",
   "platforms": {
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.15.1/Sleeve-0.15.1-android.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbXVSWjNVRStqdTExRDhQbVB6aFBtZG5mMHR2d3g5M3VERFhXY09zckZkSlcwRjhwbVNpN0FnSXphVzdXUkRKRFpzeERsKy9PY0tIblhHNjY4Y3lkcHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjQ3MzE0CWZpbGU6U2xlZXZlLTAuMTUuMS1hbmRyb2lkLmFwawl2ZXJzaW9uOjAuMTUuMQpLUmRBTGVkdDR4TkJyRHBkc0ZKZ1ppY3dFY3RrT0hZOHN2T0lzN3liSU1pa2VwMjNuYnBMT1V2a0VlMHYrRSs1RWRabHFOYkZHT2RLeWgzT3FFUHREQT09Cg==",
-      "sha256": "f71403bc2316a16fa041fb24d5f8d556e9e55dfa259c9008b489f2b921071345"
+      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.16.0/Sleeve-0.16.0-android.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbXJKQkRwR3BUSzBvNGUzdmsvemlwQXhyMGRqaFFIM1BjdU1ZdThHSmZEcXk1NE8zUDlveDlIY2FjVHEvZUMra3AvaWowSFFRcm02VlpPbFUreVl5ZGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Nzk0ODg4CWZpbGU6U2xlZXZlLTAuMTYuMC1hbmRyb2lkLmFwawl2ZXJzaW9uOjAuMTYuMAo2WDZTNnU3ajhqL1ZqdWpRd2xiUG8reVdaZjZtMjdTMml3T2RDaUExcTF3SUtvdWU0VlVic3hsdWt0NjR5WTJGQ3BFSHZkcFhWZHAzQ29jUFRmNzhDQT09Cg==",
+      "sha256": "0d410149d4b7c9d873836a4296148d976f6a2937bf11f64075ff65ed6d844d30"
     }
   }
 }
