@@ -47,7 +47,6 @@ class AlbumsView(s: Screen) : Stack(s) {
         fun n(key: String) = say(Library.source(key).size)
         links(listOfNotNull(
             Link("favorites", "Favorites", R.drawable.ic_heart, n("favorites")),
-            Link("videos", "Videos", R.drawable.ic_video, n("videos")),
             Link("large", "Large files", R.drawable.ic_large, n("large")),
             Link("copies", "Duplicates", R.drawable.ic_copy, "Find"),
             Link("clean", "Clean up", R.drawable.ic_clean, "Swipe"),

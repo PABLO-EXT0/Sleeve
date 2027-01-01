@@ -71,9 +71,6 @@ object Prefs {
     var looked: Long
         get() = p.getLong("looked", 0)
         set(v) = p.edit().putLong("looked", v).apply()
-    var screenshotsInPhotos: Boolean
-        get() = p.getBoolean("screens", false)
-        set(v) = p.edit().putBoolean("screens", v).apply()
     var albumSort: String
         get() = p.getString("albumSort", "recent")!!
         set(v) = p.edit().putString("albumSort", v).apply()
@@ -243,19 +240,24 @@ object Library {
 
     /** The start of the key for videos found by name. What was typed follows. */
     const val FIND_VIDEOS = "findvideo:"
+    /** Photos and videos together, for choosing what goes into a new album. */
+    const val EVERYTHING = "everything"
 
     fun source(key: String): List<Media> {
         val hidden = Prefs.ids("hidden")
         val seen = if (hidden.isEmpty()) all else all.filter { it.bucketId !in hidden }
         return when {
-            key == "photos" -> {
+            key == "photos" || key == "videos" || key == EVERYTHING -> {
                 val quiet = Prefs.ids("quiet")
-                val screens = Prefs.screenshotsInPhotos
-                seen.filter { it.bucketId !in quiet && (screens || !it.screenshot) }
+                val kept = seen.filter { it.bucketId !in quiet }
+                when (key) {
+                    "photos" -> kept.filter { !it.video }
+                    "videos" -> Prefs.sort(key).apply(kept.filter { it.video })
+                    else -> kept
+                }
             }
             key == "screens" -> seen.filter { it.screenshot }
             key == "favorites" -> seen.filter { it.favorite }
-            key == "videos" -> Prefs.sort(key).apply(seen.filter { it.video })
             key == "large" -> seen.filter { it.size >= 10_000_000 }.sortedByDescending { it.size }
             key == "copies" -> liveCopies()
             key == "trash" -> trash

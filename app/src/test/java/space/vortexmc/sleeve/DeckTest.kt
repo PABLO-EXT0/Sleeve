@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
@@ -47,7 +48,7 @@ class DeckTest {
     private fun day(ago: Long, n: Int, bucket: String = "Camera") = List(n) {
         val at = LocalDate.now().minusDays(ago).atTime(20, 0).minusMinutes(it.toLong()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val id = next++
-        Media(id, id % 7 == 3L, "IMG_$id.jpg", bucket.hashCode().toLong(), bucket, "Pictures/$bucket/", "external_primary", "image/jpeg", at, at, 2_345_678, 3000, 4000, 74_000, id % 5 == 2L)
+        Media(id, false, "IMG_$id.jpg", bucket.hashCode().toLong(), bucket, "Pictures/$bucket/", "external_primary", "image/jpeg", at, at, 2_345_678, 3000, 4000, 74_000, id % 5 == 2L)
     }
 
     /** Stands in for the phone's media store. */
@@ -125,6 +126,27 @@ class DeckTest {
         assertTrue("only $seen", seen > 60)
     }
 
+    @Test fun screenshotsAreInPhotosAndVideosHaveTheirOwnTab() {
+        val mixed = (day(0, 4) + day(1, 3, "Screenshots")).map { it.copy(video = false) } + day(2, 2).map { it.copy(video = true, mime = "video/mp4") }
+        val a = main(mixed)
+        assertEquals(7, grid(a).rows.items.size)
+        assertEquals(3, grid(a).rows.items.count { it.screenshot })
+        assertTrue(grid(a).rows.items.none { it.video })
+        Shots.tap(a, "Videos"); lay(a); Shots.screen(a, "tab-videos")
+        assertEquals(2, grid(a).rows.items.size)
+        assertTrue(grid(a).rows.items.all { it.video })
+        Shots.tap(a, "Albums"); lay(a); Shots.screen(a, "tab-albums")
+        // Choosing for a new album shows videos too, and closing it puts them away again.
+        Shots.tap(a, "New album")
+        val ask = ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        (Shots.find(ask.window!!.decorView) { it is android.widget.EditText } as android.widget.EditText).setText("Trip")
+        ask.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); lay(a)
+        assertEquals(9, grid(a).rows.items.size)
+        Shots.tap(a, "Stop selecting"); lay(a)
+        assertEquals(7, grid(a).rows.items.size)
+        Shots.screen(a, "tab-photos")
+    }
+
     @Test fun holdAndDragSelectsARun() {
         val a = main(day(0, 30))
         val g = grid(a)
@@ -147,7 +169,7 @@ class DeckTest {
         val items = day(0, 6).mapIndexed { i, m -> if (i < 3) m.copy(video = true, mime = "video/mp4", name = listOf("Beach trip.mp4", "Cake.mp4", "Beach ball.mp4")[i]) else m }
         val a = main(items)
         Shots.screen(a, "videos-button")
-        Shots.tap(a, "Albums"); lay(a); Shots.screen(a, "videos-button-albums"); Shots.tap(a, "Photos"); lay(a)
+        Shots.tap(a, "Albums"); lay(a); Shots.screen(a, "videos-button-albums"); Shots.tap(a, "Videos"); lay(a)
         Shots.tap(a, "Search videos")
         val next = shadowOf(a).nextStartedActivity
         assertEquals(Library.FIND_VIDEOS, next.getStringExtra("source"))

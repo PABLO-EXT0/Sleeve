@@ -19,7 +19,7 @@ The owner tries each phase on a real phone before the next one starts.
 
 ## Phase 1: done
 
-- **Deck**: every day is a colored card in a stack. Tabs for Photos, Screenshots and Albums, plus favorites, videos, large files, duplicates, trash and hidden albums.
+- **Deck**: every day is a colored card in a stack. Tabs for Photos (screenshots included), Videos and Albums, plus favorites, large files, duplicates, trash and hidden albums.
 - **Viewer and Focus**: the open photo alone on black, with the bars above and below it. A tap hides the bars and gives the photo the whole screen, and another tap brings them back.
 - **Video player**: play, 10 seconds back and ahead, position, mute (other apps' music plays on), speed, turn the screen, and fill the screen.
 - **Opens instantly**: the last view shows while the app looks for new photos.
@@ -78,7 +78,7 @@ A Sort button at the top orders what is shown: newest, oldest, last locked, name
 
 ## Video search by name
 
-A button with a play sign in a magnifier, on Photos, Albums and Videos, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.
+A button with a play sign in a magnifier, on the Videos and Albums tabs, and inside the open locked album. Results narrow with every letter typed, matching any part of a video's own name. Locked videos are only found from inside the locked album. Not yet tried on a real phone, above all the keyboard.
 
 ## Increase protection
 
